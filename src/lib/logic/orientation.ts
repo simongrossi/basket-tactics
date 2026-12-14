@@ -1,6 +1,6 @@
 import type { Point, OffBallStance, CarrierBehavior, BodyOrientationMode } from '../types';
 import { clampGazeToFrontal, resolveDefenderGaze } from './vision';
-import { angleDiff, lerpAngleDeg as lerpAngleDegShared, normalizeAngle } from './angles';
+import { angleDiff, lerpAngleDeg as lerpAngleDegShared, normalizeAngle, rotateTowardsAngle } from './angles';
 import { DRIBBLE_THRESHOLD_PX } from '../constants/gameplay';
 
 // =============================================================================
@@ -56,6 +56,29 @@ export interface OrientationResult {
 }
 
 const ARM_FRONT_HALF_ANGLE_DEG = 90;
+
+type PlayerPose = Omit<OrientationResult, 'bodyOrientation'> & { orientation: number };
+
+/** Ajuste la pose de la frame courante. Pendant un pivot, le buste affiché
+ *  peut encore être à l'opposé du buste visé lors du calcul initial des bras. */
+export function limitPlayerTurn(
+  pose: PlayerPose,
+  previous: Pick<PlayerPose, 'orientation' | 'gazeOrientation'>,
+  position: Point,
+  maxAngularStepDeg: number,
+): void {
+  const body = rotateTowardsAngle(previous.orientation, pose.orientation, maxAngularStepDeg);
+  if (body !== pose.orientation) {
+    pose.orientation = body;
+    pose.armBallSide = clampArmTargetToFrontal(pose.armBallSide, position, body);
+    pose.armManSide = clampArmTargetToFrontal(pose.armManSide, position, body);
+  }
+  pose.gazeOrientation = clampGazeToFrontal(
+    rotateTowardsAngle(previous.gazeOrientation, pose.gazeOrientation, maxAngularStepDeg),
+    body,
+  );
+  pose.facing = projectFromAngle(position, pose.gazeOrientation, 30);
+}
 
 // =============================================================================
 // DÉFENSEUR

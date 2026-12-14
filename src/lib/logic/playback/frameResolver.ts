@@ -43,7 +43,7 @@ import { computeDefensiveRoute, sampleRoute, type RouteObstacle } from '../defen
 import { passLaneJumpOffset } from '../passLaneJump';
 import { applyEasing } from './easing';
 import { applyPathAwareInterpolation } from './pathAwareInterpolation';
-import { getStepDurationSeconds } from '../timecode';
+import { fullStepToSeconds, getStepDurationSeconds } from '../timecode';
 import { resolveAnnotationTiming } from '../annotationTiming';
 import { activeBallCarrier, activeOffense } from '../players';
 import { avoidAttackerRoute } from './attackerRouteAvoidance';
@@ -52,14 +52,15 @@ import {
   ATTACKER_SPRINT_MAX_MPS,
   ATTACKER_IDLE_ACCEL_MPS2,
   DEFENDER_ACCEL_MPS2,
+  attackerStopsAtStep,
   clampStep,
   defenderSpeedCapMps,
   kinematicMaxStepPx,
   restToRestProgress,
 } from './kinematicLimits';
 import { attackerTrajectoryAt, type MovementType } from '../playbackTrajectory';
-import { lerpAngleDeg, rotateTowardsAngle } from '../angles';
-import { clampGazeToFrontal } from '../vision';
+import { lerpAngleDeg } from '../angles';
+import { limitPlayerTurn } from '../orientation';
 import { buildStep0DetectionPositions } from '../step0Detection';
 import { closeoutEasing } from '../closeoutEasing';
 import { blitzReleaseEasing } from '../blitzReleaseEasing';
@@ -288,11 +289,10 @@ export interface ResolveDeterministicScrubOptions extends ResolveFrameOptions {
  * La calibration en mètres/seconde relève des contraintes de durée (F12). */
 const MAX_DEFENDER_JUMP_PX = 9;
 const MAX_ATTACKER_JUMP_PX = 9;
+const TIMELINE_SUBSTEPS = 60;
 /** Cinématique physique — dépassement du budget du sous-pas toléré pour
  *  résoudre un contact (défenseur bousculé), px. */
 const COLLISION_CONTACT_SLACK_PX = 0.5;
-/** Déplacement (px) entre deux étapes sous lequel un attaquant est à l'arrêt. */
-const IDLE_REST_EPS_PX = 3;
 
 /** P3.1 — accélération par défaut d'un défenseur depuis l'arrêt (m/s²) :
  *  ~6 m/s atteints en ~1,3 s. Ordre de grandeur des premiers appuis d'un
@@ -344,7 +344,7 @@ const timelineCaches = new Map<AppState, {
 export function resolveTimelineFrame(
   state: AppState, t: number, options: ResolveFrameOptions = {},
 ): PlaybackFrame | null {
-  return resolveFrameAtDeterministicScrub(state, t, { ...options, fps: 60 });
+  return resolveFrameAtDeterministicScrub(state, t, { ...options, fps: TIMELINE_SUBSTEPS });
 }
 
 /** Reconstruction canonique avec mémoire synthétique. Seules les frames
@@ -359,7 +359,7 @@ export function resolveFrameAtDeterministicScrub(
   const totalSteps = state.steps.length - 1;
   if (totalSteps <= 0) return null;
   const clamped = Math.max(0, Math.min(totalSteps, t));
-  const fps = Number.isFinite(options.fps) ? Math.max(1, Math.round(options.fps!)) : 60;
+  const fps = Number.isFinite(options.fps) ? Math.max(1, Math.round(options.fps!)) : TIMELINE_SUBSTEPS;
   const { fps: _fps, stepIdx, prevFrame: _externalPrevious, ...baseOptions } = options;
   // L'easing appartient à resolveFrameAt : ne pas l'appliquer deux fois.
   const wholeFrames = Math.floor(clamped * fps + 1e-9);
@@ -429,12 +429,22 @@ export function resolveFrameAt(
   const attackerIds = Object.keys(offA) as AttackerId[];
   const defenderIds = Object.keys(defA) as DefenderId[];
   // Durée réelle écoulée depuis la frame précédente (P3.1, cinématique
-  // physique). Indéfinie en scrub pur ou si l'instant ne progresse pas.
-  const motionDtSec = options.prevFrame?.t != null && clamped > options.prevFrame.t
-    ? (clamped - options.prevFrame.t) * getStepDurationSeconds(state, idxA)
+  // physique). À la borne, le dernier sous-pas appartient encore à l'étape
+  // précédente. Les étapes interpolées se partagent la durée de la course.
+  const segmentSeconds = a.isInterpolated || b.isInterpolated
+    ? fullStepToSeconds(state, idxB) - fullStepToSeconds(state, idxA)
+    : getStepDurationSeconds(state, idxA);
+  const previousT = options.prevFrame?.t;
+  const motionDtSec = previousT != null && clamped > previousT
+    ? previousT >= idxA
+      ? (clamped - previousT) * segmentSeconds
+      : fullStepToSeconds(state, clamped) - fullStepToSeconds(state, previousT)
     : undefined;
   const physicalDt = realism.physicalKinematicsEnabled && motionDtSec && motionDtSec > 0
     ? motionDtSec
+    : undefined;
+  const screenTravelBudgetPx = realism.physicalKinematicsEnabled
+    ? Math.min(MAX_ATTACKER_JUMP_PX * TIMELINE_SUBSTEPS, ATTACKER_SPRINT_MAX_MPS * PX_PER_M * segmentSeconds)
     : undefined;
 
   // ---------------------------------------------------------------------
@@ -443,26 +453,22 @@ export function resolveFrameAt(
   // ---------------------------------------------------------------------
   const off = {} as AttackerPositions;
   // Cinématique physique — départ / arrêt progressifs des déplacements
-  // rectilignes (idle, cut / dribble sans waypoints) : rampe au départ si le
-  // joueur était arrêté (immobile à l'étape précédente, ou mouvement qui
-  // commence après le début du segment), au freinage s'il s'arrête ensuite ;
-  // vitesse continue avec les étapes voisines sinon.
+  // rectilignes (idle, cut / dribble sans waypoints). Le joueur marque un
+  // appui avant un demi-tour et conserve son élan en ligne droite.
   const straightProgress = realism.physicalKinematicsEnabled
     ? (attId: AttackerId, t01: number, from: Point, to: Point, window: { start: number; end: number }): number => {
         const before = state.steps[idxA - 1]?.off[attId];
         const at = offA[attId];
         const next = offB[attId];
         const after = state.steps[idxB + 1]?.off[attId];
-        const still = (p: Point | undefined, q: Point | undefined) =>
-          !p || !q || Math.hypot(p.x - q.x, p.y - q.y) < IDLE_REST_EPS_PX;
         const span = Math.max(0.05, window.end - window.start);
         return restToRestProgress({
           localT: t01,
           distM: Math.hypot(to.x - from.x, to.y - from.y) / PX_PER_M,
-          durationSec: getStepDurationSeconds(state, idxA) * span,
+          durationSec: segmentSeconds * span,
           accelMps2: ATTACKER_IDLE_ACCEL_MPS2,
-          startsFromRest: window.start > 0.02 || still(before, at),
-          stopsAtEnd: window.end < 0.98 || idxB >= totalSteps || still(next, after),
+          startsFromRest: window.start > 0.02 || attackerStopsAtStep(before, at, next),
+          stopsAtEnd: window.end < 0.98 || attackerStopsAtStep(at, next, after),
         });
       }
     : undefined;
@@ -532,7 +538,8 @@ export function resolveFrameAt(
         },
         // Phy.O V3 V4 — boost post-feinte activé par le même flag V3 V1.
         postFeinteBoost: !!state.attackerActiveDemarquage,
-        durationSec: getStepDurationSeconds(state, idxA),
+        durationSec: segmentSeconds,
+        screenTravelBudgetPx,
         accelerationEnabled: realism.attackerAccelerationEnabled,
         acceleration: realism.attackerAcceleration,
         momentumEnabled: realism.attackerMomentumEnabled,
@@ -597,7 +604,7 @@ export function resolveFrameAt(
             defenderToSkip: 'D1' as DefenderId,
           });
         });
-        p = avoidAttackerRoute(p, traj.route.path, traj.route.progress, obstacles);
+        p = avoidAttackerRoute(p, traj.route.path, traj.route.progress, obstacles, realism.physicalKinematicsEnabled);
       }
     }
 
@@ -1140,18 +1147,11 @@ export function resolveFrameAt(
       };
     }
     defPos[id] = {
+      // Garder les consignes et les rôles calculés pour la transition,
+      // notamment le tag, les rotations et la protection du panier.
+      ...defB[id],
       x: p.x,
       y: p.y,
-      late: defB[id].late,
-      helpFactor: defB[id].helpFactor,
-      isCarrierDefender: defB[id].isCarrierDefender,
-      matchedTo: defB[id].matchedTo,
-      onScreen: defB[id].onScreen,
-      switchedThisStep: defB[id].switchedThisStep,
-      closingOut: defB[id].closingOut,
-      overClosed: defB[id].overClosed,
-      denying: defB[id].denying,
-      helpTriggered: defB[id].helpTriggered,
       screenPhase: phase ?? defB[id].screenPhase,
       orientation: lerpAngleDeg(defA[id].orientation, defB[id].orientation, tForDefender),
       gazeOrientation: lerpAngleDeg(defA[id].gazeOrientation, defB[id].gazeOrientation, tForDefender),
@@ -1167,7 +1167,10 @@ export function resolveFrameAt(
   // 5. Suivi en temps réel des défenseurs sur leur homme + résolution de
   //    collisions strictes + ré-orientation finale.
   // ---------------------------------------------------------------------
-  followDefendersAtFrame(defPos, off, carrier, state, idxA, idxB, screenLockedDefenders);
+  const tracking = followDefendersAtFrame(
+    defPos, off, carrier, state, idxA, idxB, screenLockedDefenders,
+    realism.physicalKinematicsEnabled ? { start: defA, progress: localT } : undefined,
+  );
   // 5.0a — P2.1 (opt-in) : jump the passing lane. Pendant le vol d'une passe
   // (carrierA ≠ carrierB), les défenseurs proches de la ligne passeur→receveur
   // (endpoints STABLES : offA[carrierA] → offB[carrierB]) font un micro-pas
@@ -1241,6 +1244,7 @@ export function resolveFrameAt(
         prevFrame: options.prevFrame,
         defenderIds,
         lockedDefenders: screenLockedDefenders,
+        tracking,
         decisions,
         dtSec: motionDtSec,
         off,
@@ -1334,7 +1338,6 @@ export function resolveFrameAt(
       let maxStep = MAX_DEFENDER_JUMP_PX;
       if (physicalDt) {
         defenderTargets[id] = { x: c.x, y: c.y };
-        const memory = options.prevFrame!.motionMemory?.[id];
         const gapPx = Math.hypot(c.x - p.x, c.y - p.y);
         const sprint = !!c.closingOut || !!c.transitionRole ||
           (c.rotation != null && c.rotation !== 'stay');
@@ -1342,7 +1345,7 @@ export function resolveFrameAt(
           prev: p,
           target: c,
           dtSec: physicalDt,
-          memory: memory ? { speedPxPerSec: memory.speedPxPerSec ?? 0, target: memory.target } : undefined,
+          memory: options.prevFrame!.motionMemory?.[id],
           maxSpeedMps: defenderSpeedCapMps({
             moveDx: c.x - p.x,
             moveDy: c.y - p.y,
@@ -1386,22 +1389,13 @@ export function resolveFrameAt(
   // Turn-rate limiter : si options.prevFrame existe (lecture playback continue),
   // on bride la vitesse angulaire max du buste et du regard pour éviter les flips
   // instantanés irréalistes (ex: 540°/s max).
-  if (options.prevFrame?.defPos && motionDtSec != null && motionDtSec > 0) {
-    const maxAngularStepDeg = Math.max(15, 540 * motionDtSec);
+  const maxAngularStepDeg = motionDtSec && motionDtSec > 0 ? 540 * motionDtSec : 0;
+  if (options.prevFrame?.defPos && maxAngularStepDeg > 0) {
     defenderIds.forEach((id) => {
       const curSlot = defPos[id];
       const prevSlot = options.prevFrame?.defPos?.[id];
       if (!curSlot || !prevSlot) return;
-      curSlot.orientation = rotateTowardsAngle(prevSlot.orientation, curSlot.orientation, maxAngularStepDeg);
-      curSlot.gazeOrientation = clampGazeToFrontal(
-        rotateTowardsAngle(prevSlot.gazeOrientation, curSlot.gazeOrientation, maxAngularStepDeg),
-        curSlot.orientation
-      );
-      const rad = (curSlot.gazeOrientation * Math.PI) / 180;
-      curSlot.facing = {
-        x: curSlot.x + Math.sin(rad) * 30,
-        y: curSlot.y - Math.cos(rad) * 30,
-      };
+      limitPlayerTurn(curSlot, prevSlot, curSlot, maxAngularStepDeg);
     });
   }
   profiler?.lap('rateLimiter');
@@ -1470,23 +1464,13 @@ export function resolveFrameAt(
     attackerIsScreening,
   });
 
-  if (options.prevFrame?.attVisuals && motionDtSec != null && motionDtSec > 0) {
-    const maxAngularStepDeg = Math.max(15, 540 * motionDtSec);
+  if (options.prevFrame?.attVisuals && maxAngularStepDeg > 0) {
     attackerIds.forEach((id) => {
       const curVis = attVisuals[id];
       const prevVis = options.prevFrame?.attVisuals?.[id];
       const curPos = off[id];
       if (!curVis || !prevVis || !curPos) return;
-      curVis.orientation = rotateTowardsAngle(prevVis.orientation, curVis.orientation, maxAngularStepDeg);
-      curVis.gazeOrientation = clampGazeToFrontal(
-        rotateTowardsAngle(prevVis.gazeOrientation, curVis.gazeOrientation, maxAngularStepDeg),
-        curVis.orientation
-      );
-      const rad = (curVis.gazeOrientation * Math.PI) / 180;
-      curVis.facing = {
-        x: curPos.x + Math.sin(rad) * 30,
-        y: curPos.y - Math.cos(rad) * 30,
-      };
+      limitPlayerTurn(curVis, prevVis, curPos, maxAngularStepDeg);
     });
   }
 
@@ -1665,6 +1649,7 @@ function applyDefenderMotionInertia(params: {
   prevFrame: PlaybackFrame;
   defenderIds: DefenderId[];
   lockedDefenders: ReadonlySet<DefenderId>;
+  tracking: ReadonlySet<DefenderId>;
   decisions: Partial<Record<DefenderId, FrameDecision>> | null;
   /** Durée réelle depuis `prevFrame` (s) ; requise par la rampe P3.1. */
   dtSec?: number;
@@ -1695,7 +1680,7 @@ function applyDefenderMotionInertia(params: {
       const dist = Math.hypot(dx, dy);
       // Poursuite V4 : profil athlétique, appuis (avancer / chasser /
       // reculer) et lecture du regard modulent l'accélération.
-      const man = params.off[current.matchedTo];
+      const man = params.tracking.has(id) ? params.off[current.matchedTo] : undefined;
       const accel = rampAccel * pursuitAccelerationMultiplier({
         profile: params.state.defenderSpeedProfiles?.[id],
         moveDeg: dist > 1e-6 ? headingDeg(dx, dy) : undefined,
@@ -1721,9 +1706,7 @@ function applyDefenderMotionInertia(params: {
         // courir derrière. Sans retard, ce bloc n'est pas atteint.
         // Anticipation seulement quand c'est l'accélération qui limite : en
         // phase de freinage, le défenseur est déjà sur sa place.
-        const manNow = realismFlags.defenderLeadPursuitEnabled && !brakingBinds
-          ? params.off[current.matchedTo]
-          : undefined;
+        const manNow = realismFlags.defenderLeadPursuitEnabled && !brakingBinds ? man : undefined;
         const manPrev = params.prevFrame.off[current.matchedTo];
         if (manNow && manPrev) {
           const reach = previousSpeed + accel * dt;

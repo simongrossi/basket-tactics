@@ -149,6 +149,23 @@ function easeSlowAtApex(t: number, a: number = 0.3): number {
   return t + (safeA * Math.sin(2 * Math.PI * t)) / (2 * Math.PI);
 }
 
+/** Paramètre de la Bézier symétrique à une fraction donnée de sa longueur.
+ * Dans le repère du trajet, la courbe vaut (L·t, 4h·t·(1−t)). On intègre
+ * sa vitesse sur une demi-courbe puis on inverse par Newton, sans table
+ * d'échantillons par joueur et par image. */
+function arcParameter(progress: number, length: number, height: number): number {
+  if (progress <= 0 || progress >= 1 || height === 0) return progress;
+  const slope = 4 * height / length;
+  const arc = (x: number) => x * Math.hypot(1, slope * x) + Math.asinh(slope * x) / slope;
+  const fraction = Math.abs(2 * progress - 1);
+  const target = fraction * arc(1);
+  let x = Math.sqrt(fraction);
+  for (let i = 0; i < 5; i++) {
+    x -= (arc(x) - target) / (2 * Math.hypot(1, slope * x));
+  }
+  return progress < 0.5 ? (1 - x) / 2 : (1 + x) / 2;
+}
+
 /**
  * Position interpolée entre `start` et `end` au paramètre `t`,
  * MAIS en contournant `obstacle` via une courbe Bezier quadratique
@@ -168,7 +185,8 @@ export function curveAroundObstacle(
   obstacleRadius: number,
   t: number,
   apexSlowness: number = 0.3,
-  forcedPushSign?: number
+  forcedPushSign?: number,
+  byArcLength = false,
 ): Point {
   const dx = end.x - start.x;
   const dy = end.y - start.y;
@@ -214,7 +232,8 @@ export function curveAroundObstacle(
   // L'amplitude du ralentissement est paramétrable : 0.3 pour un évitement
   // courant, jusqu'à 1.0 pour une vraie pause sur l'écran (le défenseur
   // reste collé au poseur, le temps de négocier le contact).
-  const te = easeSlowAtApex(t, apexSlowness);
+  const eased = easeSlowAtApex(t, apexSlowness);
+  const te = byArcLength ? arcParameter(eased, len, peak) : eased;
   const omt = 1 - te;
   return {
     x: omt * omt * start.x + 2 * omt * te * ctrlX + te * te * end.x,

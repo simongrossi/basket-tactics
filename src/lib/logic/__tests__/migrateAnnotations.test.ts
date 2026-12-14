@@ -57,6 +57,24 @@ describe('ensureAnnotationsForMovement', () => {
 });
 
 describe('reconcileMovementAnnotations', () => {
+  it('raccorde la coupe immédiate au point de pose et préserve les départs personnalisés', () => {
+    const from = ZERO.O3;
+    const screen = { x: 221, y: 38 };
+    const cut = { type: 'cut', fromId: 'O3', from, to: { x: 298, y: 127 } } as const;
+    const steps: Step[] = [
+      { ...step({}), annotations: [{ type: 'screen', fromId: 'O3', from, to: screen }] },
+      { ...step({}), annotations: [
+        cut, { ...cut, tStart: -0.2 }, { ...cut, tStartAbs: 1.2 },
+        { ...cut, from: { x: 205, y: 12 } }, { ...cut, type: 'pass', toId: 'O2' },
+      ] },
+    ];
+    const out = reconcileMovementAnnotations(steps);
+    expect(out[1].annotations[0]).toEqual({ ...cut, from: screen });
+    expect(out[1].annotations.slice(1)).toEqual(steps[1].annotations.slice(1));
+    expect(steps[1].annotations[0].from).toEqual(ZERO.O3);
+    expect(reconcileMovementAnnotations(out)).toEqual(out);
+  });
+
   it('met à jour Step[N+1] quand Step[N] a une annotation et Step[N+1] est inchangé', () => {
     const steps: Step[] = [
       { ...step({}, 'O1'), annotations: [{ type: 'screen', fromId: 'O3', from: { x: 200, y: 0 }, to: { x: 311, y: 433 } }] },

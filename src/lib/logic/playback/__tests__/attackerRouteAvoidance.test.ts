@@ -23,6 +23,18 @@ function scenario(type: 'cut' | 'dribble', cvt = false): AppState {
 }
 
 describe('évitement fidèle à l’action', () => {
+  it('en mode physique, une progression régulière reste régulière sur un détour', () => {
+    const path = [{ x: 100, y: 200 }, { x: 200, y: 200 }];
+    const obstacles = [{ center: { x: 150, y: 200 }, radius: 34 }];
+    const points = Array.from({ length: 61 }, (_, i) =>
+      avoidAttackerRoute(samplePolyline(path, i / 60), path, i / 60, obstacles, true));
+    const distances = points.slice(1).map((p, i) => Math.hypot(p.x - points[i].x, p.y - points[i].y));
+    expect(points[0]).toEqual(path[0]);
+    expect(points[60]).toEqual(path[1]);
+    expect(Math.abs(points[30].y - 200)).toBeGreaterThanOrEqual(34);
+    expect(Math.max(...distances) / Math.min(...distances)).toBeLessThan(1.002);
+  });
+
   for (const type of ['cut', 'dribble'] as const) {
     for (const cvt of [false, true]) {
       it(`${type} : attend le départ et reste arrivé, CVT=${cvt}`, () => {

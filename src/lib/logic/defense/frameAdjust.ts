@@ -28,6 +28,7 @@ import { carrierDefenderTarget, manTarget, offBallStanceTarget } from '../manDef
 import { computeDefenderOrientation } from '../orientation';
 import { getActiveDefenderIds } from '../players';
 import { getDefenseHoop } from '../engine';
+import { chaserAttPos, junkChasers } from './junkLayer';
 
 /**
  * En lecture, chaque défenseur en marquage individuel doit suivre EN TEMPS
@@ -42,9 +43,8 @@ import { getDefenseHoop } from '../engine';
  *    en phase de contact d'écran, dont la position a déjà été calculée avec
  *    freeze/courbe/easing et ne doit pas être réécrite).
  *
- * NB : aide (`helpFactor`, `helpAim`), closeout, denying restent ceux calculés
- * par `effectiveDefensePositions` aux étapes A/B et interpolés. Cette fonction
- * réécrit uniquement la POSITION de marquage, pas les flags d'état.
+ * Renvoie les défenseurs réellement en poursuite individuelle. Eux seuls
+ * peuvent anticiper la vitesse de leur homme dans la couche d'inertie.
  */
 export function followDefendersAtFrame(
   defPos: ComputedDefense,
@@ -53,8 +53,15 @@ export function followDefendersAtFrame(
   state: AppState,
   idxA: number,
   idxB: number,
-  skipIds?: ReadonlySet<DefenderId>
-): void {
+  skipIds?: ReadonlySet<DefenderId>,
+  /** Profil physique uniquement. Le mode historique conserve son suivi direct. */
+  segment?: { start: ComputedDefense; progress: number },
+): Set<DefenderId> {
+  const tracking = new Set<DefenderId>();
+  // En zone et en presse, matchedTo sert notamment à orienter le regard.
+  // Plusieurs défenseurs peuvent lire le même porteur depuis des postes distincts.
+  if (state.defenseSystem === 'zone' || state.defenseSystem === 'press') return tracking;
+  const chasers = state.defenseSystem === 'junk' ? junkChasers(state.junkConfig) : null;
   const carrierPos = off[ballCarrier];
   const hoop = getDefenseHoop(state);
   const overridesA = state.steps[idxA]?.defenseOverrides ?? {};
@@ -71,6 +78,11 @@ export function followDefendersAtFrame(
     // D1 se "téléporterait" instantanément sur le porteur, court-circuitant
     // tout le réalisme du contact.
     if (skipIds && skipIds.has(dId)) continue;
+    if (chasers && !chasers.includes(slot.matchedTo)) continue;
+    // Garder le trajet tactique aussi bien à l'entrée qu'au retour d'une
+    // aide. Sinon le défenseur repart sur son homme dès la première image.
+    const start = segment?.start[dId];
+    if (slot.transitionRole || (start && (hasTacticalAssignment(slot) || hasTacticalAssignment(start)))) continue;
     // Si le moteur a marqué ce défenseur 'late' en raison d'une RECOVERY
     // d'écran (screenPhase='recover'), on respecte sa position calculée
     // (qui prend en compte la pénalité de vitesse) — sinon `followDefenders`
@@ -92,9 +104,18 @@ export function followDefendersAtFrame(
     const myMan = off[slot.matchedTo];
     if (!myMan) continue;
 
+    // Quand l'homme tient sa place, la défense peut encore glisser vers le
+    // ballon. Conserver le trajet calculé (aide, déni, fermeture sur passe).
+    const from = state.steps[idxA].off[slot.matchedTo];
+    const to = state.steps[idxB].off[slot.matchedTo];
+    if (start && !start.late && from && to && from.x === to.x && from.y === to.y &&
+        Math.hypot(myMan.x - from.x, myMan.y - from.y) < 1e-6) continue;
+
     let tgt: Point | null = null;
     const myManIsCurrentCarrier = slot.matchedTo === ballCarrier;
-    if (myManIsCurrentCarrier) {
+    if (chasers) {
+      tgt = chaserAttPos(off, slot.matchedTo, hoop);
+    } else if (myManIsCurrentCarrier) {
       tgt = carrierDefenderTarget(rule.vsCarrier, myMan, dist, hoop, state.attackerHands?.[slot.matchedTo] ?? 'right');
     } else {
       const stance = rule.offBallStance;
@@ -105,6 +126,20 @@ export function followDefendersAtFrame(
         : manTarget(myMan, dist, hoop);
     }
     if (tgt) {
+      tracking.add(dId);
+      // Une aide partielle laisse le défenseur suivre la coupe. Interpoler
+      // le décalage d'aide de chaque étape évite de viser subitement le
+      // porteur et de perdre l'homme marqué lors d'un changement de rôle.
+      if (segment && !chasers && (start?.helpAim || slot.helpAim)) {
+        const mark = tgt;
+        const aided = (pose: ComputedDefense[DefenderId] | undefined) => pose?.helpAim ? {
+          x: mark.x + (pose.helpAim.x - mark.x) * pose.helpFactor,
+          y: mark.y + (pose.helpAim.y - mark.y) * pose.helpFactor,
+        } : mark;
+        const a = aided(start);
+        const b = aided(slot);
+        tgt = { x: a.x + (b.x - a.x) * segment.progress, y: a.y + (b.y - a.y) * segment.progress };
+      }
       // Pas d'arrondi ici : la position est consommée par l'interpolation
       // de frame qui peut faire varier la position continûment. Un round
       // intermédiaire perd la précision sub-pixel et fait ressembler la
@@ -114,6 +149,12 @@ export function followDefendersAtFrame(
       slot.y = tgt.y;
     }
   }
+  return tracking;
+}
+
+function hasTacticalAssignment(slot: ComputedDefense[DefenderId]): boolean {
+  return !!(slot.transitionRole || slot.pnrRole || slot.rotation || slot.weakSideAnchor ||
+    slot.blitzRecovering);
 }
 
 /**

@@ -44,6 +44,15 @@ export function reconcileMovementAnnotations(steps: Step[]): Step[] {
         Math.abs(anno.to.x - curPos.x) > EPSILON || Math.abs(anno.to.y - curPos.y) > EPSILON;
       if (nextUnchanged && annoDifferent) {
         next.off[id] = { x: anno.to.x, y: anno.to.y };
+        // Une coupe générée AVANT la réconciliation (notamment le roll
+        // après un écran) partait encore du point d'avant la pose. Raccorder
+        // uniquement les départs attachés à l'ancienne position du joueur.
+        next.annotations = next.annotations.map((action) => {
+          if (action.fromId !== id || !MOVEMENT_TYPES.has(action.type) ||
+              (action.tStartAbs ?? action.tStart ?? 0) !== 0 ||
+              Math.hypot(action.from.x - nextPos.x, action.from.y - nextPos.y) > EPSILON) return action;
+          return { ...action, from: { ...next.off[id] } };
+        });
       }
     }
   }

@@ -5,6 +5,9 @@ import { computeAttackerVisuals } from '@/lib/logic/attackerVisuals';
 import { getDefenseHoop } from '@/lib/logic/engine';
 import { computeDefenderOrientation } from '@/lib/logic/orientation';
 import { recomputeDefenseFrameOrientations } from '@/lib/logic/defense/frameAdjust';
+import { angleDiff } from '@/lib/logic/angles';
+import { resolveFrameAt } from '@/lib/logic/playback/frameResolver';
+import { HEAD_TURN_LIMIT_DEG } from '@/lib/logic/vision';
 
 function angleFromNorth(from: Point, to: Point): number {
   const dx = to.x - from.x;
@@ -16,6 +19,28 @@ function angleFromNorth(from: Point, to: Point): number {
 }
 
 describe('Postures, Poses et Attention Visuelle', () => {
+  it.each(['O1', 'D1'] as const)('garde le regard et les bras de %s devant le buste pendant un demi-tour', (id) => {
+    const state = makeInitialState();
+    state.steps.push(structuredClone(state.steps[0]));
+    state.secondsPerStep = 2;
+    // Au retour en mode automatique, le porteur se retourne vers le panier
+    // et son défenseur vers le porteur. Le buste ne tourne que de 18°.
+    const prevFrame = resolveFrameAt({
+      ...state,
+      attackerOrientations: { O1: { body: 180 } },
+      rules: { ...state.rules, D1: { ...state.rules.D1, bodyOrientation: 0 } },
+    }, 0)!;
+    const frame = resolveFrameAt(state, 1 / 60, { prevFrame })!;
+    const position = id === 'O1' ? frame.off.O1 : frame.defPos.D1;
+    const visual = id === 'O1' ? frame.attVisuals.O1 : frame.defPos.D1;
+    const before = id === 'O1' ? prevFrame.attVisuals.O1 : prevFrame.defPos.D1;
+    expect(Math.abs(angleDiff(visual.orientation, before.orientation))).toBeCloseTo(18);
+    expect(Math.abs(angleDiff(visual.gazeOrientation, visual.orientation))).toBeLessThanOrEqual(HEAD_TURN_LIMIT_DEG);
+    for (const arm of [visual.armBallSide, visual.armManSide]) {
+      expect(Math.abs(angleDiff(angleFromNorth(position, arm), visual.orientation))).toBeCloseTo(90);
+    }
+  });
+
   describe('Chantier B & E — Attacker Postures (Shooter & Post-shot recovery)', () => {
     it('role = shooter quand le porteur prend un tir, orientant corps/regard/bras vers le panier', () => {
       const s = makeInitialState();

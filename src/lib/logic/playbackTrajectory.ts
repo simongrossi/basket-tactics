@@ -99,6 +99,9 @@ export interface PlaybackVelocityProfileOptions {
   /** Phy.O V3 V4 — Active le boost post-feinte (lecture proactive). */
   postFeinteBoost?: boolean;
   durationSec?: number;
+  /** Distance maximale sur toute la transition. Le poseur doit disposer
+   *  du temps de rejoindre son point avant d'y fixer ses appuis. */
+  screenTravelBudgetPx?: number;
   accelerationEnabled?: boolean;
   acceleration?: number;
   momentumEnabled?: boolean;
@@ -254,28 +257,31 @@ export function attackerTrajectoryAt(
       route: { path: [idleStart, idleEnd ?? idleStart], progress: p } };
   }
 
+  const latestStartFirst = (a: Candidate, b: Candidate) => {
+    const startDelta = b.absStart - a.absStart;
+    if (Math.abs(startDelta) > 1e-6) return startDelta;
+    return movementPriority(b.ann.type) - movementPriority(a.ann.type);
+  };
   const active = candidates
     .filter((c) => globalT >= c.absStart && globalT <= c.absEnd)
-    .sort((a, b) => {
-      const startDelta = b.absStart - a.absStart;
-      if (Math.abs(startDelta) > 1e-6) return startDelta;
-      return movementPriority(b.ann.type) - movementPriority(a.ann.type);
-    })[0];
+    .sort(latestStartFirst)[0];
   let chosen: Candidate;
   let actionT: number;
   if (active) {
     chosen = active;
     actionT = (globalT - active.absStart) / Math.max(0.001, active.absEnd - active.absStart);
   } else {
-    // Pas dans la fenêtre active : on prend la candidate la plus pertinente
-    // (la première par absStart) et on snap aux extrémités.
-    chosen = candidates.sort((a, b) => {
+    // Entre deux actions ou après la dernière, conserver l'arrivée la plus
+    // récente. Avant tout départ, attendre au début de la première action.
+    const completed = candidates
+      .filter((c) => c.absEnd < globalT)
+      .sort((a, b) => b.absEnd - a.absEnd || latestStartFirst(a, b))[0];
+    chosen = completed ?? candidates.sort((a, b) => {
       const startDelta = a.absStart - b.absStart;
       if (Math.abs(startDelta) > 1e-6) return startDelta;
       return movementPriority(b.ann.type) - movementPriority(a.ann.type);
     })[0];
-    if (globalT < chosen.absStart) actionT = 0;
-    else actionT = 1;
+    actionT = completed ? 1 : 0;
   }
   const ann = chosen.ann;
   if (ann.sprint) {
@@ -459,10 +465,17 @@ export function attackerTrajectoryAt(
     return { position, movementType: 'dribble', isScreening: false, route: { path: routePath, progress: routeProgress } };
   }
   if (ann.type === 'screen') {
-    if (actionT < SCREEN_SET_FRACTION) {
-      const moveT = actionT / SCREEN_SET_FRACTION;
+    const path = annotationPolyline(ann);
+    const budget = velocityProfileOptions?.screenTravelBudgetPx;
+    const span = (chosen.absEnd - chosen.absStart) * (ann.sprint ? 0.6 : 1);
+    // Garder le timing habituel si le point est accessible. Sur une longue
+    // course, prolonger l'approche plutôt que téléporter le poseur à 35 %.
+    const moveT = budget && span > 0
+      ? Math.max(0, globalT - chosen.absStart) / Math.max(SCREEN_SET_FRACTION * span, polylineLength(path) / budget)
+      : actionT / SCREEN_SET_FRACTION;
+    if (moveT < 1) {
       const position = hasWaypoints
-        ? samplePolyline(annotationPolyline(ann), moveT)
+        ? samplePolyline(path, moveT)
         : lerp(ann.from, ann.to, moveT);
       return { position, movementType: 'screen', isScreening: false };
     }

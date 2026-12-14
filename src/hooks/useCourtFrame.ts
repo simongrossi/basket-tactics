@@ -46,6 +46,8 @@ import { getStepDurationSeconds } from '@/lib/logic/timecode';
 import { usePlaybackAnimation } from '@/hooks/usePlaybackAnimation';
 import { computeAttackerOrientation, computeDefenderOrientation } from '@/lib/logic/orientation';
 import { hasShotOutcome } from '@/lib/logic/shotTracking';
+import { pursuitStep, pursuitWaypoints, separatePursuitContacts } from '@/lib/logic/defense/pursuitContacts';
+import { distance } from '@/lib/logic/geometry';
 
 export interface DisplayedCourtFrame {
   state: AppState;
@@ -226,7 +228,10 @@ export function useCourtFrame(opts: UseCourtFrameOptions): UseCourtFrameResult {
     const cur = state.steps[state.activeStep];
     const off = activeOffense(cur.off, state.playerCount);
     const carrier = activeBallCarrier(cur, state.playerCount);
-    const defPos = effectiveDefensePositions(state, state.activeStep);
+    // Utiliser les mêmes cibles séparées au dernier pas et au retour au repos.
+    const targets = effectiveDefensePositions(state, state.activeStep);
+    const defPos = separatePursuitContacts(off, targets);
+    if (defPos !== targets) recomputeDefenseFrameOrientations(state, off, carrier, defPos);
     let screen: ReturnType<typeof detectScreen> = null;
     let offBallScreens: DetectedOffBallScreen[] = [];
     if (state.defenseSystem === 'man') {
@@ -291,8 +296,8 @@ export function useCourtFrame(opts: UseCourtFrameOptions): UseCourtFrameResult {
     let raf = 0;
     const tick = () => {
       const elapsed = performance.now() - defenseReleaseTransition.startedAtMs;
-      if (elapsed >= defenseReleaseTransition.durationMs) return;
       setReleaseTick((t) => t + 1);
+      if (elapsed >= defenseReleaseTransition.durationMs) return;
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
@@ -317,7 +322,10 @@ export function useCourtFrame(opts: UseCourtFrameOptions): UseCourtFrameResult {
     (Object.keys(blended) as DefenderId[]).forEach((id) => {
       const target = staticFrame.defPos[id];
       const from = defenseReleaseTransition.fromPositions[id];
-      if (!from || !target) return;
+      if (!from) {
+        blended[id] = { ...target };
+        return;
+      }
       prevDefPositions[id] = { x: from.x, y: from.y };
       blended[id] = {
         ...target,
@@ -325,8 +333,9 @@ export function useCourtFrame(opts: UseCourtFrameOptions): UseCourtFrameResult {
         y: from.y + (target.y - from.y) * eased,
       };
     });
-    recomputeDefenseFrameOrientations(state, staticFrame.off, staticFrame.carrier, blended, prevDefPositions);
-    return { ...staticFrame, defPos: blended };
+    const defPos = separatePursuitContacts(staticFrame.off, blended);
+    recomputeDefenseFrameOrientations(state, staticFrame.off, staticFrame.carrier, defPos, prevDefPositions);
+    return { ...staticFrame, defPos };
     // releaseTick force l'invalidation à chaque rAF tick.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [defenseReleaseTransition, staticFrame, releaseTick, replaying, state]);
@@ -345,6 +354,10 @@ export function useCourtFrame(opts: UseCourtFrameOptions): UseCourtFrameResult {
   const pursuitSnapshotRef = useRef<DefenderPursuit['snapshot'] | null>(null);
   const pursuitSettledRef = useRef(false);
   const [pursuitTick, setPursuitTick] = useState(0);
+  const staticFrameRef = useRef(staticFrame);
+  useLayoutEffect(() => {
+    staticFrameRef.current = staticFrame;
+  }, [staticFrame]);
 
   useEffect(() => {
     if (replaying || !defenderPursuit) {
@@ -362,11 +375,9 @@ export function useCourtFrame(opts: UseCourtFrameOptions): UseCourtFrameResult {
     // identique : ne jamais réinitialiser les positions dans ce cas.
     if (pursuitSnapshotRef.current !== defenderPursuit.snapshot) {
       pursuitSnapshotRef.current = defenderPursuit.snapshot;
-      livePositionsRef.current = {} as Record<DefenderId, Point>;
       prevLivePositionsRef.current = {} as Record<DefenderId, Point>;
       for (const [id, p] of Object.entries(defenderPursuit.snapshot)) {
         if (p) {
-          livePositionsRef.current[id as DefenderId] = { ...p };
           prevLivePositionsRef.current[id as DefenderId] = { ...p };
         }
       }
@@ -401,18 +412,20 @@ export function useCourtFrame(opts: UseCourtFrameOptions): UseCourtFrameResult {
         : (cur.realSpeedMode ? 0.5 : 2);
       const stepDurationMs = stepDurationSec * 1000;
 
-      const target = effectiveDefensePositions(cur, cur.activeStep);
-      const off = activeOffense(cur.steps[cur.activeStep].off, cur.playerCount);
+      const { defPos: target, off } = staticFrameRef.current;
+      const guides = pursuitWaypoints(off, target, livePositionsRef.current, cur.steps[cur.activeStep].defenseOverrides);
 
-      (Object.keys(target) as DefenderId[]).forEach((id) => {
+      const ids = Object.keys(target) as DefenderId[];
+      ids.forEach((id) => {
         const live = livePositionsRef.current[id];
         if (!live) {
           livePositionsRef.current[id] = { x: target[id].x, y: target[id].y };
           prevLivePositionsRef.current[id] = { x: target[id].x, y: target[id].y };
           return;
         }
-        prevLivePositionsRef.current[id] = { x: live.x, y: live.y };
-        const t = target[id];
+        const previous = prevLivePositionsRef.current[id];
+        prevLivePositionsRef.current[id] = live;
+        const t = guides[id];
         const baseMaxPxPerMs = Math.max(0, cur.rules[id]?.maxSpeed ?? cur.defenseMaxSpeed)
           / Math.max(100, stepDurationMs);
 
@@ -496,19 +509,14 @@ export function useCourtFrame(opts: UseCourtFrameOptions): UseCourtFrameResult {
           : 1.0;
 
         const effectiveMaxPxPerMs = baseMaxPxPerMs * profileMult * footworkMult * fatigueMult * gazeMult * recoveryMult;
-        const maxDelta = effectiveMaxPxPerMs * dt;
-        const dist = distToTarget;
-
-        if (dist <= maxDelta) {
-          fatigueRef.current[id] = (fatigueRef.current[id] ?? 0) + dist;
-          live.x = t.x;
-          live.y = t.y;
-        } else {
-          const k = maxDelta / dist;
-          fatigueRef.current[id] = (fatigueRef.current[id] ?? 0) + maxDelta;
-          live.x += dx * k;
-          live.y += dy * k;
+        if (distToTarget === 0) return;
+        const obstacles = Object.values(off);
+        for (const other of ids) {
+          if (other !== id) obstacles.push(livePositionsRef.current[other] ?? target[other]);
         }
+        const next = pursuitStep(live, t, effectiveMaxPxPerMs * dt, obstacles, previous);
+        fatigueRef.current[id] = fatigueDist + distance(live, next);
+        livePositionsRef.current[id] = next;
       });
 
       // Mémoriser la position et le cap de déplacement de l'attaquant en direct.
@@ -554,7 +562,10 @@ export function useCourtFrame(opts: UseCourtFrameOptions): UseCourtFrameResult {
     const newPursuit = pursuitSnapshotRef.current !== defenderPursuit.snapshot;
     if (!newPursuit && pursuitSettledRef.current && !defenderPursuit.active) return null;
     // Le premier rendu doit déjà afficher le snapshot, avant le premier rAF.
-    const positions = newPursuit ? defenderPursuit.snapshot : livePositionsRef.current;
+    const positions = separatePursuitContacts(staticFrame.off, {
+      ...staticFrame.defPos,
+      ...(newPursuit ? defenderPursuit.snapshot : livePositionsRef.current),
+    });
     const blended: ComputedDefense = { ...staticFrame.defPos };
     const prevDefForOrient: Record<string, Point> = {};
     (Object.keys(blended) as DefenderId[]).forEach((id) => {
@@ -671,6 +682,12 @@ export function useCourtFrame(opts: UseCourtFrameOptions): UseCourtFrameResult {
     // pursuitTick force l'invalidation à chaque rAF.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [defenderPursuit, staticFrame, pursuitTick, state.activeStep, replaying, state]);
+
+  // Le tick doit repartir de la position affichée, même si deux déplacements
+  // du porteur ont déclenché des rendus avant la prochaine animation.
+  useLayoutEffect(() => {
+    if (pursuitFrame) livePositionsRef.current = extractDefPositions(pursuitFrame.defPos);
+  }, [pursuitFrame]);
 
   // B4 — Frame "match live" construite depuis `MatchState`. Priorité
   // maximale : quand un match IA tourne (ou est en pause à mi-possession),

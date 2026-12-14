@@ -5,7 +5,7 @@ import type { AppState, AttackerPositions, JunkType } from '@/lib/types';
 import { makeInitialState } from '@/lib/data/initial';
 import { effectiveDefensePositions } from '@/lib/logic/engine';
 import { chaserCountFor } from '@/lib/logic/defense/junkLayer';
-import { PLAYER_MIN_CLEARANCE_PX, HOOP } from '@/lib/data/court';
+import { FT_LINE_Y, PLAYER_MIN_CLEARANCE_PX, HOOP } from '@/lib/data/court';
 
 function makeScenario(type: JunkType, chaser: 'O1' | 'O2' | 'O3' | 'O4' | 'O5' = 'O3', chaser2?: 'O1' | 'O2' | 'O3' | 'O4' | 'O5'): AppState {
   const base = makeInitialState();
@@ -39,16 +39,11 @@ describe('F.1 V2 — Triangle-and-2', () => {
     const state = makeScenario('triangle-and-2', 'O2', 'O3');
     // chasers : D2 et D3. Non-chasers : D1, D4, D5 (3 slots triangle).
     const def = effectiveDefensePositions(state, 0);
-    const nonChasers = ['D1', 'D4', 'D5'] as const;
-    // Tous proches du panier (≤ 130 px).
-    nonChasers.forEach((dId) => {
-      const dist = Math.hypot(def[dId].x - HOOP.x, def[dId].y - HOOP.y);
-      expect(dist, `${dId} distance au panier`).toBeLessThan(140);
+    expect(def).toMatchObject({
+      D1: { x: HOOP.x, y: FT_LINE_Y },
+      D4: { x: HOOP.x - 70, y: HOOP.y + 55 },
+      D5: { x: HOOP.x + 70, y: HOOP.y + 55 },
     });
-    // L'un d'eux est sur la pointe haute (dx ≈ 0, dy plus grand que blocks).
-    const ys = nonChasers.map((d) => Math.abs(def[d].y - HOOP.y));
-    const maxY = Math.max(...ys);
-    expect(maxY).toBeGreaterThan(70); // pointe haute = 80 px
   });
 
   it('2 chasseurs collent leurs hommes respectifs', () => {
@@ -103,13 +98,14 @@ describe('F.1 V2 — Diamond-and-1', () => {
   it('place 4 défenseurs en losange 1-2-1', () => {
     const state = makeScenario('diamond-and-1', 'O3');
     const def = effectiveDefensePositions(state, 0);
-    const nonChasers = ['D1', 'D2', 'D4', 'D5'] as const;
-    // Géométrie losange : 2 défenseurs sur l'axe vertical (dx≈0),
-    // 2 sur l'axe horizontal (dy≈0).
-    const onVerticalAxis = nonChasers.filter((d) => Math.abs(def[d].x - HOOP.x) < 20);
-    const onHorizontalAxis = nonChasers.filter((d) => Math.abs(def[d].y - HOOP.y) < 20);
-    expect(onVerticalAxis.length).toBe(2); // pointe haute + pointe basse
-    expect(onHorizontalAxis.length).toBe(2); // aile gauche + aile droite
+    // Les ailes coupent le segment reliant les deux pointes en son milieu.
+    const wingY = (FT_LINE_Y + HOOP.y + 30) / 2;
+    expect(def).toMatchObject({
+      D1: { x: HOOP.x, y: FT_LINE_Y },
+      D2: { x: HOOP.x - 85, y: wingY },
+      D4: { x: HOOP.x + 85, y: wingY },
+      D5: { x: HOOP.x, y: HOOP.y + 30 },
+    });
   });
 
   it('chaser unique (1 chasseur seul)', () => {

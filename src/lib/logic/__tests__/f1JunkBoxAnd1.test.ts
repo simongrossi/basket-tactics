@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { AppState, AttackerPositions } from '@/lib/types';
 import { makeInitialState } from '@/lib/data/initial';
 import { effectiveDefensePositions } from '@/lib/logic/engine';
-import { PLAYER_MIN_CLEARANCE_PX, HOOP } from '@/lib/data/court';
+import { FT_LINE_Y, PLAYER_MIN_CLEARANCE_PX, HOOP } from '@/lib/data/court';
 
 function makeJunkScenario(chaser: 'O1' | 'O2' | 'O3' | 'O4' | 'O5' = 'O3'): AppState {
   const base = makeInitialState();
@@ -23,17 +23,15 @@ function makeJunkScenario(chaser: 'O1' | 'O2' | 'O3' | 'O4' | 'O5' = 'O3'): AppS
 }
 
 describe('F.1 — Box-and-1 V1', () => {
-  it('place les 4 non-chasers sur les 4 slots box autour du panier', () => {
+  it('place deux défenseurs aux coudes et deux au poste bas', () => {
     const state = makeJunkScenario('O3'); // D3 devient chaser, D1/D2/D4/D5 zone
     const def = effectiveDefensePositions(state, 0);
-    const nonChaserIds: Array<'D1' | 'D2' | 'D4' | 'D5'> = ['D1', 'D2', 'D4', 'D5'];
-    nonChaserIds.forEach((dId) => {
-      const dx = Math.abs(def[dId].x - HOOP.x);
-      const dy = Math.abs(def[dId].y - HOOP.y);
-      // Chaque slot box est à dx=80 px et dy=60 px du panier.
-      // dySign peut être ±1 selon attackingDirection (default up → dySign=1).
-      expect(dx).toBeCloseTo(80, 1);
-      expect(dy).toBeCloseTo(60, 1);
+    // L'ancien contrôle en valeur absolue acceptait deux joueurs hors terrain.
+    expect(def).toMatchObject({
+      D1: { x: HOOP.x - 80, y: FT_LINE_Y },
+      D2: { x: HOOP.x + 80, y: FT_LINE_Y },
+      D4: { x: HOOP.x - 80, y: HOOP.y + 60 },
+      D5: { x: HOOP.x + 80, y: HOOP.y + 60 },
     });
   });
 
@@ -107,9 +105,8 @@ describe('F.1 — Box-and-1 V1', () => {
     // D1/D3/D4/D5 sont sur les slots box.
     for (const d of ['D1', 'D3', 'D4', 'D5'] as const) {
       const dx = Math.abs(def[d].x - HOOP.x);
-      const dy = Math.abs(def[d].y - HOOP.y);
       expect(dx).toBeCloseTo(80, 1);
-      expect(dy).toBeCloseTo(60, 1);
+      expect(def[d].y).toBeCloseTo(d === 'D1' || d === 'D3' ? FT_LINE_Y : HOOP.y + 60, 1);
     }
   });
 });

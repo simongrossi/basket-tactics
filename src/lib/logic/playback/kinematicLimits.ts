@@ -9,8 +9,8 @@
 //     sprint autorisé en repli, closeout ou rotation ;
 //   - accélération bornée depuis la vitesse du sous-pas précédent, y compris
 //     au changement d'étape (départ à l'arrêt progressif) ;
-//   - freinage anticipé : la vitesse est bornée par celle de la place visée
-//     plus √(2·b·écart), le joueur ralentit en arrivant au lieu de piler.
+//   - freinage anticipé dans l'axe de la poursuite, en tenant compte du
+//     déplacement de la cible et de la durée du sous-pas.
 // Attaquants : plafond de vitesse seulement (retarder un attaquant sur son
 // tracé désaligne la géométrie des écrans et des passes).
 //
@@ -41,7 +41,9 @@ export const TURN_AND_RUN_GAP_M = 1.5;
 
 export interface KinematicMemory {
   /** Vitesse réelle au sous-pas précédent (px/s). */
-  speedPxPerSec: number;
+  speedPxPerSec?: number;
+  /** Déplacement observé. Seule sa direction sert à projeter la vitesse. */
+  velocity?: Point;
   /** Place visée (avant limitation) au sous-pas précédent. */
   target?: Point;
 }
@@ -61,15 +63,29 @@ export interface KinematicLimitInput {
 /** Distance maximale (px) parcourable sur ce sous-pas. */
 export function kinematicMaxStepPx(input: KinematicLimitInput): number {
   const { prev, target, dtSec, memory } = input;
-  const decel = (input.decelMps2 ?? PLAYER_DECEL_MPS2) * PX_PER_M;
-  const previousSpeed = memory?.speedPxPerSec ?? 0;
-  const gap = Math.hypot(target.x - prev.x, target.y - prev.y);
-  const targetSpeed = memory?.target
-    ? Math.hypot(target.x - memory.target.x, target.y - memory.target.y) / dtSec
-    : 0;
-  const cap = input.maxSpeedMps * PX_PER_M;
+  const dx = target.x - prev.x;
+  const dy = target.y - prev.y;
+  const gap = Math.hypot(dx, dy);
+  if (!(dtSec > 0) || gap < 1e-9) return 0;
+  const along = (x: number, y: number) => (dx * x + dy * y) / gap;
+  // Seul l'élan dans le sens du nouvel appui peut être conservé. Un
+  // défenseur pris à contre-pied doit repartir de l'arrêt. Utiliser la
+  // vitesse mémorisée (hors poussées), jamais la norme brute du déplacement.
+  const v = memory?.velocity;
+  const alignment = v ? Math.min(1, Math.max(0, along(v.x, v.y) / (Math.hypot(v.x, v.y) || 1))) : 1;
+  const previousSpeed = (memory?.speedPxPerSec ?? 0) * alignment;
   const ramp = previousSpeed + input.accelMps2 * PX_PER_M * dtSec;
-  const brake = targetSpeed + Math.sqrt(2 * decel * gap);
+  // Seule une cible qui s'éloigne prolonge la course. La distance que le
+  // défenseur doit fermer ne comprend pas ce que la cible vient de parcourir.
+  const advance = memory?.target
+    ? Math.max(0, along(target.x - memory.target.x, target.y - memory.target.y))
+    : 0;
+  const decel = (input.decelMps2 ?? PLAYER_DECEL_MPS2) * PX_PER_M;
+  // Distance d'arrêt discrète : v²/(2b) + v·dt/2. Le dernier appui fait
+  // partie du freinage, y compris lorsque la cadence change à la borne.
+  const halfStep = decel * dtSec / 2;
+  const brake = advance / dtSec + Math.sqrt(2 * decel * Math.max(0, gap - advance) + halfStep ** 2) - halfStep;
+  const cap = input.maxSpeedMps * PX_PER_M;
   return Math.min(cap, ramp, brake) * dtSec;
 }
 
@@ -115,6 +131,22 @@ export function clampStep(prev: Point, target: Point, maxStepPx: number): Point 
 
 /** Attaquant sans annotation : accélération du profil départ / arrêt (m/s²). */
 export const ATTACKER_IDLE_ACCEL_MPS2 = 4;
+/** Un déplacement inférieur à 3 px correspond à un joueur immobile. */
+const IDLE_REST_EPS_PX = 3;
+
+/** Un changement de direction d'au moins 120° exige une reprise d'appui.
+ * La même décision pilote le freinage avant la borne et le départ après. */
+export function attackerStopsAtStep(before: Point | undefined, at: Point, after: Point | undefined): boolean {
+  if (!before || !after) return true;
+  const ax = at.x - before.x;
+  const ay = at.y - before.y;
+  const bx = after.x - at.x;
+  const by = after.y - at.y;
+  const incoming = Math.hypot(ax, ay);
+  const outgoing = Math.hypot(bx, by);
+  if (Math.min(incoming, outgoing) < IDLE_REST_EPS_PX) return true;
+  return ax * bx + ay * by <= -0.5 * incoming * outgoing;
+}
 
 /**
  * Remap temporel d'un déplacement rectiligne `distM` sur `durationSec` :

@@ -6,6 +6,8 @@ import { loadTemplate } from '@/lib/state/transforms/coreTransforms';
 import { fullStepToSeconds } from '@/lib/logic/timecode';
 import { resolveTimelineFrame } from '../frameResolver';
 import {
+  ATTACKER_IDLE_ACCEL_MPS2,
+  ATTACKER_SPRINT_MAX_MPS,
   DEFENDER_ACCEL_MPS2,
   DEFENDER_BACKPEDAL_MAX_MPS,
   DEFENDER_FORWARD_MAX_MPS,
@@ -40,6 +42,29 @@ describe('kinematicMaxStepPx', () => {
       prev: { x: 0, y: 0 }, target: { x: 2, y: 0 }, dtSec: dt, memory, maxSpeedMps: 7, accelMps2: 6,
     });
     expect(near / dt / PX_PER_M).toBeLessThan(2.1);
+  });
+
+  it('ne réutilise que la part de vitesse dans le sens du nouvel appui', () => {
+    const speed = (x: number, y: number) => kinematicMaxStepPx({
+      prev: { x: 0, y: 0 }, target: { x: 200, y: 0 }, dtSec: dt,
+      memory: { speedPxPerSec: 4 * PX_PER_M, velocity: { x, y } },
+      maxSpeedMps: 7, accelMps2: DEFENDER_ACCEL_MPS2,
+    }) / dt / PX_PER_M;
+    expect(speed(5, 0)).toBeCloseTo(4.2);
+    expect(speed(3, 4)).toBeCloseTo(2.6);
+    expect(speed(0, 5)).toBeCloseTo(0.2);
+    expect(speed(-5, 0)).toBeCloseTo(0.2);
+  });
+
+  it('seule une cible qui s’éloigne dans l’axe retarde le freinage', () => {
+    const step = (x: number, y: number) => kinematicMaxStepPx({
+      prev: { x: 0, y: 0 }, target: { x: 4, y: 0 }, dtSec: dt,
+      memory: { speedPxPerSec: 5 * PX_PER_M, target: { x, y } },
+      maxSpeedMps: 7, accelMps2: DEFENDER_ACCEL_MPS2,
+    });
+    expect(step(4, 10)).toBeCloseTo(step(4, 0), 8);
+    expect(step(8, 0)).toBeCloseTo(step(4, 0), 8);
+    expect(step(0, 0)).toBeCloseTo(4, 8);
   });
 });
 
@@ -88,6 +113,88 @@ describe('restToRestProgress', () => {
 });
 
 describe('cinématique physique en lecture (profil réaliste)', () => {
+  function isolatedRun(positions: number[], duration: number) {
+    const state = makeInitialState();
+    state.playerCount = 2;
+    state.realismProfile = 'realistic';
+    const base = state.steps[0];
+    state.steps = positions.map((x) => ({
+      ...base,
+      off: { ...base.off, O1: { x, y: 450 }, O2: { x: 500, y: 200 } },
+      defenseOverrides: { D1: { x: 300, y: 150 }, D2: { x: 400, y: 150 } },
+      duration,
+    }));
+    return state;
+  }
+
+  it.each([false, true])('respecte le temps écoulé à la borne (étape interpolée = %s)', (interpolated) => {
+    // Course trop longue pour une demi-seconde, puis étape lente. Le dernier
+    // sous-pas de la course dispose encore du même temps que les précédents.
+    const state = isolatedRun([100, 400, 400], 4);
+    state.steps[0].duration = 0.5;
+    state.steps[1].isInterpolated = interpolated;
+    const expectedDt = 0.5 / (interpolated ? 120 : 60);
+    for (const tick of [59, 60]) {
+      const before = resolveTimelineFrame(state, (tick - 1) / 60)!.off.O1;
+      const after = resolveTimelineFrame(state, tick / 60)!.off.O1;
+      expect(after.x - before.x).toBeCloseTo(ATTACKER_SPRINT_MAX_MPS * PX_PER_M * expectedDt, 6);
+    }
+  });
+
+  it.each([false, true])('freine puis repart sur un demi-tour (dribble annoté = %s)', (annotated) => {
+    const state = isolatedRun([100, 220, 100], 2);
+    if (annotated) {
+      for (const i of [0, 1]) {
+        state.steps[i].annotations = [{
+          type: 'dribble', fromId: 'O1', from: state.steps[i].off.O1, to: state.steps[i + 1].off.O1,
+        }];
+      }
+    }
+    const x = (tick: number) => resolveTimelineFrame(state, tick / 60)!.off.O1.x;
+    const firstStride = 0.5 * ATTACKER_IDLE_ACCEL_MPS2 * PX_PER_M * (2 / 60) ** 2;
+    expect(x(60)).toBeCloseTo(220, 6);
+    expect(x(60) - x(59)).toBeCloseTo(firstStride, 6);
+    expect(x(60) - x(61)).toBeCloseTo(firstStride, 6);
+    expect(x(120)).toBeCloseTo(100, 6);
+  });
+
+  it('conserve son élan entre deux courses dans le même sens', () => {
+    const state = isolatedRun([100, 220, 340], 2);
+    const x = (tick: number) => resolveTimelineFrame(state, tick / 60)!.off.O1.x;
+    expect(x(60) - x(59)).toBeGreaterThan(2);
+    expect(x(61) - x(60)).toBeCloseTo(x(60) - x(59), 6);
+  });
+
+  it('la pose d’un écran lointain attend le dernier appui et reste fixe ensuite', () => {
+    const state = isolatedRun([100, 400], 3);
+    state.steps[0].ballCarrier = state.steps[1].ballCarrier = 'O2';
+    state.steps[0].annotations = [{
+      type: 'screen', fromId: 'O1', from: state.steps[0].off.O1, to: state.steps[1].off.O1,
+    }];
+    let prev = resolveTimelineFrame(state, 0)!;
+    for (let tick = 1; tick < 60; tick++) {
+      const frame = resolveTimelineFrame(state, tick / 60)!;
+      const x = frame.off.O1.x;
+      expect(x - prev.off.O1.x).toBeGreaterThanOrEqual(0);
+      expect(x - prev.off.O1.x).toBeLessThanOrEqual(9 + 1e-6);
+      expect(frame.attackerIsScreening.O1).toBe(tick >= 34);
+      if (tick >= 34) expect(frame.off.O1).toEqual(state.steps[1].off.O1);
+      prev = frame;
+    }
+  });
+
+  it.each([['pnr-central', 'O5'], ['pnr-wing', 'O4'], ['spain-pnr', 'O5']] as const)(
+    '%s démarre la coupe au point de pose de l’écran', (id, player) => {
+      const tpl = TEMPLATES.find((t) => t.id === id)!;
+      const state = loadTemplate({ ...makeInitialState(), realismProfile: 'realistic' }, tpl);
+      const cut = state.steps[2].annotations.find((a) => a.type === 'cut' && a.fromId === player)!;
+      expect(cut.from).toEqual(state.steps[2].off[player]);
+      const before = resolveTimelineFrame(state, 2 - 1 / 60)!.off[player];
+      const release = resolveTimelineFrame(state, 2)!.off[player];
+      expect(Math.hypot(release.x - before.x, release.y - before.y)).toBeLessThan(1);
+    },
+  );
+
   it('pnr-central : départs progressifs des défenseurs aux changements d’étape', () => {
     const tpl = TEMPLATES.find((t) => t.id === 'pnr-central')!;
     const state = loadTemplate({ ...makeInitialState(), realismProfile: 'realistic' }, tpl);

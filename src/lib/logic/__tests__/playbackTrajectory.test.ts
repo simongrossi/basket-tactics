@@ -6,7 +6,7 @@ const ZERO: AttackerPositions = {
   O1: { x: 0, y: 0 }, O2: { x: 100, y: 0 }, O3: { x: 200, y: 0 },
   O4: { x: 300, y: 0 }, O5: { x: 400, y: 0 },
 };
-function step(off: Partial<AttackerPositions>, anns = []): Step {
+function step(off: Partial<AttackerPositions>, anns: Step['annotations'] = []): Step {
   return { off: { ...ZERO, ...off } as AttackerPositions, ballCarrier: 'O1', annotations: anns };
 }
 
@@ -121,6 +121,41 @@ describe('attackerTrajectoryAt', () => {
   });
 
   describe('édition continue (tStart/tEnd)', () => {
+    it('conserve la dernière position atteinte entre les actions et après la dernière', () => {
+      const start = { x: 100, y: 450 };
+      const turn = { x: 200, y: 450 };
+      const finish = { x: 300, y: 450 };
+      const steps = [
+        step({ O1: start }, [
+          { type: 'dribble', fromId: 'O1', from: turn, to: finish, tStartAbs: 1.5, tEndAbs: 2.7 },
+          { type: 'dribble', fromId: 'O1', from: start, to: turn, tStart: 0.1, tEnd: 0.4 },
+        ]),
+        step({ O1: finish }),
+      ];
+      const at = (t: number) => attackerTrajectoryAt(steps, 0, 'O1', t, () => 3);
+      expect(at(0.05).position).toEqual(start);
+      expect(at(0.45).position).toEqual(turn);
+      expect(at(0.95).position).toEqual(finish);
+      expect(at(0.95).route).toEqual({ path: [turn, finish], progress: 1 });
+    });
+
+    it('libère le poseur après sa coupe sans le ramener sur son écran', () => {
+      const start = { x: 400, y: 300 };
+      const screen = { x: 350, y: 300 };
+      const finish = { x: 320, y: 200 };
+      const steps = [
+        step({ O5: start }, [
+          { type: 'screen', fromId: 'O5', from: start, to: screen, tEnd: 0.3 },
+          { type: 'cut', fromId: 'O5', from: screen, to: finish, tStart: 0.4, tEnd: 0.8 },
+        ]),
+        step({ O5: finish }),
+      ];
+      expect(attackerTrajectoryAt(steps, 0, 'O5', 0.35).isScreening).toBe(true);
+      expect(attackerTrajectoryAt(steps, 0, 'O5', 0.95)).toMatchObject({
+        position: finish, movementType: 'cut', isScreening: false,
+      });
+    });
+
     it('cut avec tStart=0.5 : avant t=0.5 joueur reste à anno.from', () => {
       const ann = {
         type: 'cut' as const, fromId: 'O2' as AttackerId,

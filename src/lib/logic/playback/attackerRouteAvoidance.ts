@@ -9,6 +9,7 @@ type Obstacle = { center: Point; radius: number };
  * Les collisions résiduelles restent traitées par les solveurs du renderer. */
 export function avoidAttackerRoute(
   position: Point, path: Point[], progress: number, obstacles: Obstacle[],
+  physicalKinematics = false,
 ): Point {
   if (path.length < 2 || progress <= 0 || progress >= 1) return position;
   const length = polylineLength(path);
@@ -60,8 +61,12 @@ export function avoidAttackerRoute(
       }
       return dx === 0 && dy === 0 ? position : { x: position.x + dx, y: position.y + dy };
     }
+    // Le profil physique a déjà réglé l'allure de la ligne droite. Conserver
+    // sa progression en distance sur le détour, sans second easing. Les
+    // splines conservent leur propre profil de vitesse et leur correction.
+    const byArcLength = physicalKinematics && path.length === 2;
     const curved = curveAroundObstacle(start, end, blocking.center, blocking.radius, legT,
-      path.length === 2 ? 0.3 : 0);
+      path.length === 2 && !byArcLength ? 0.3 : 0, undefined, byArcLength);
     // Correction additive : conserve la spline, son côté choisi et le drift.
     return {
       x: position.x + curved.x - (start.x + (end.x - start.x) * legT),
