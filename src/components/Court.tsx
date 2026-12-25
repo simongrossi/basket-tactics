@@ -18,6 +18,11 @@ import {
   MIDLINE_Y,
 } from '@/lib/data/court';
 
+/** Demi-corde du cercle central au bord bas du demi-terrain. */
+const HALF_CIRCLE_DX = Math.round(
+  Math.sqrt(CENTER_CIRCLE_RADIUS ** 2 - (COURT.height - MIDLINE_Y) ** 2) * 100,
+) / 100;
+
 interface CourtBackgroundProps {
   fullCourt?: boolean;
   /** Sens d'attaque. Quand 'down' et fullCourt, un indicateur visuel
@@ -337,10 +342,11 @@ export function CourtBackground({
             stroke={lineColor}
             strokeWidth={LINE_WIDTH}
           />
-          <circle
-            cx={300}
-            cy={MIDLINE_Y}
-            r={CENTER_CIRCLE_RADIUS}
+          {/* Arc coupé au bord du parquet : le terrain peut être affiché dans
+              un cadre plus haut que lui (lecteur sur téléphone). */}
+          <path
+            data-half-center-circle
+            d={`M ${300 - HALF_CIRCLE_DX} ${COURT.height} A ${CENTER_CIRCLE_RADIUS} ${CENTER_CIRCLE_RADIUS} 0 1 1 ${300 + HALF_CIRCLE_DX} ${COURT.height}`}
             fill="none"
             stroke={lineColor}
             strokeWidth={LINE_WIDTH}

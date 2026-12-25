@@ -731,6 +731,7 @@ export function CourtView(props: CourtViewProps) {
 
   return (
     <div
+      className="bt-court-frame"
       onContextMenu={onContextMenu}
       onDoubleClickCapture={(event) => {
         if (!editingBlocked) return;

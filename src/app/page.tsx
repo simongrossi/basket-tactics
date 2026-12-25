@@ -516,9 +516,14 @@ export default function Page() {
     });
   }, [app]);
 
+  // Lecteur avec télécommande : sur téléphone, elle passe sous le terrain.
+  const remoteBelowCourt = isPlayerMode && !matchLoop.matchState && sidebar.activeView === 'court';
+
   return (
     <main
-      className={!isPlaying && !isPlayerMode && !presentMode ? 'bt-has-toolbar' : undefined}
+      className={remoteBelowCourt
+        ? 'bt-reader-fit'
+        : !isPlaying && !isPlayerMode && !presentMode ? 'bt-has-toolbar' : undefined}
       style={{
         // dvh : sur iPad/iPhone, 100vh inclut la barre d'outils du navigateur
         // et coupait le bas de la timeline. Les safe-areas évitent l'encoche
@@ -1238,7 +1243,7 @@ export default function Page() {
             />
           )}
           {!isPlayerMode && !presentMode && <ManualRecordingBar recorder={manual} preparing={preparingRecording} onStart={startGestureRecording} onCopy={copyGestureRecording} onReplay={replayGestureRecording} />}
-          <div className="court-stage" style={{ position: 'relative', flex: '1 1 0%', minHeight: 0, overflow: 'hidden', display: 'grid' }}>
+          <div className={`court-stage${remoteBelowCourt ? ' remote-below' : ''}`} style={{ position: 'relative', flex: '1 1 0%', minHeight: 0, overflow: 'hidden', display: 'grid' }}>
             {runBlock && runBlockVisual?.kind === 'none' && !manualBusy && (
               <div style={{ position: 'absolute', inset: 0, zIndex: 60, display: 'grid' }}>
                 <SessionBlockCard title={runBlock.title} notes={runBlock.notes} durationMin={runBlock.durationMin} />
@@ -1722,6 +1727,47 @@ export default function Page() {
           .player-edit-btn {
             padding: 6px 12px;
             text-align: center;
+          }
+          /* Lecteur sur téléphone : boutons, terrain puis télécommande se
+             suivent en colonne, rien ne recouvre le jeu. Les !important
+             remplacent les styles en ligne de PresentationBar. */
+          main.bt-reader-fit {
+            height: 100dvh !important;
+            max-height: 100dvh !important;
+          }
+          .bt-reader-fit > .layout-grid.presenting {
+            grid-template-rows: minmax(0, 1fr);
+          }
+          .court-stage.remote-below {
+            grid-template-columns: minmax(0, 1fr);
+            grid-template-rows: auto minmax(0, 1fr) auto;
+            gap: 8px;
+            max-height: none;
+          }
+          .remote-below > .player-header {
+            position: static;
+            margin-right: 52px;
+          }
+          .remote-below .player-edit-btn {
+            min-height: 44px;
+          }
+          /* La télécommande affiche déjà le compteur et le libellé. */
+          .remote-below .player-step-info {
+            display: none;
+          }
+          .remote-below > .bt-court-view-toggle.below-header {
+            top: 0;
+            right: 0;
+          }
+          .remote-below > .presenter-bar {
+            position: static !important;
+            transform: none !important;
+            width: auto !important;
+            box-shadow: none !important;
+          }
+          /* Bande réservée au zoom, pour qu'il ne couvre pas le parquet. */
+          .remote-below > .bt-court-frame {
+            padding-bottom: 62px !important;
           }
         }
         .center-col {
