@@ -52,6 +52,9 @@ import { getSessions, type PracticeSession } from '@/lib/data/practiceSessions';
 import { blockVisual, isTimerRunning, pauseTimer, reconcileRun, resetTimer, startRun, startTimer } from '@/lib/data/sessionRun';
 import { useSessionRun } from '@/hooks/useSessionRun';
 import { SessionBlockCard, SessionRunBar } from '@/components/SessionRunBar';
+import { useCourtViewPreference } from '@/hooks/useCourtViewPreference';
+import { CourtViewToggle } from '@/components/court/CourtViewToggle';
+import { isTiltedViewAvailable, resolveCourtView, type ViewContext } from '@/lib/logic/tiltedView';
 
 export default function Page() {
   const app = useAppState();
@@ -127,6 +130,15 @@ export default function Page() {
   // P3 B6 — vitesse modifiable en cours pour accélérer les tests.
   const [matchSpeed, setMatchSpeed] = useState(1);
   const matchLoop = useMatchLoop({ baseState: app.state, speed: matchSpeed });
+  const [preferredCourtView, setPreferredCourtView] = useCourtViewPreference();
+  const courtViewContext: ViewContext = {
+    preferred: preferredCourtView,
+    isPlayerMode,
+    presentMode,
+    liveMatch: matchLoop.matchState != null,
+    manualBusy,
+    exporting: exportT !== null,
+  };
 
   // A.2 — helpers plein écran navigateur natif. Best-effort : peut échouer
   // si appelé hors d'un geste utilisateur ou si bloqué par le navigateur.
@@ -1256,7 +1268,10 @@ export default function Page() {
                     marginLeft: 6,
                   }}>LECTEUR</span>
                 </button>
-                <div className="player-step-info">
+                <div
+                  className="player-step-info"
+                  style={{ visibility: resolveCourtView(courtViewContext) === 'tilted' ? 'hidden' : undefined }}
+                >
                   <div style={{ fontSize: 9, color: '#94a3b8', fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.5 }}>
                     {formatStepCounter(stepCounterAt(app.state.steps, app.state.activeStep))}
                   </div>
@@ -1288,6 +1303,13 @@ export default function Page() {
             {presentMode && matchLoop.matchState && (
               <MiniBoxScore matchState={matchLoop.matchState} />
             )}
+            {isTiltedViewAvailable(courtViewContext) && (
+              <CourtViewToggle
+                view={preferredCourtView}
+                onChange={setPreferredCourtView}
+                belowHeader={isPlayerMode}
+              />
+            )}
             <CourtView
               onFrameChange={handleCourtFrame}
               state={replayingGestures && manual.snapshot ? manual.snapshot.state : app.state}
@@ -1296,6 +1318,7 @@ export default function Page() {
               // un drag ou un clic droit modifiait le système alors que le
               // header (et donc Annuler) est masqué.
               readOnly={replayingGestures || preparingRecording || presentMode}
+              view={resolveCourtView(courtViewContext)}
               gesturesOnly={recordingGestures}
               diagnostics={isPlayerMode || manualBusy ? [] : coachDiagnostics}
               onMoveAttacker={app.moveAttacker}
@@ -1652,7 +1675,35 @@ export default function Page() {
           background: #ea580c;
         }
 
+        .bt-court-view-toggle {
+          position: absolute;
+          top: 14px;
+          right: 14px;
+          z-index: 50;
+          min-height: 44px;
+          padding: 8px 14px;
+          display: inline-flex;
+          align-items: center;
+          gap: 8px;
+          border: 1px solid rgba(255, 255, 255, 0.12);
+          border-radius: 10px;
+          background: rgba(30, 41, 59, 0.92);
+          color: #fff;
+          font-size: 13px;
+          font-weight: 600;
+          cursor: pointer;
+          touch-action: manipulation;
+        }
+        .bt-court-view-toggle.below-header {
+          top: 72px;
+        }
         @media (max-width: 640px) {
+          .bt-court-view-toggle.below-header {
+            top: 104px;
+          }
+          .bt-court-view-toggle span {
+            display: none;
+          }
           .player-header {
             flex-direction: column;
             align-items: stretch;
