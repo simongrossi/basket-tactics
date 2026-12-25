@@ -6,6 +6,7 @@
 // Les poseurs sont rendus DERNIERS (au-dessus des autres joueurs) pour que
 // l'icône bras "barricade" passe par-dessus les défenseurs collés.
 
+import { Fragment, type ReactNode } from 'react';
 import type {
   AppState,
   AttackerId,
@@ -14,7 +15,9 @@ import type {
   Point,
 } from '@/lib/types';
 import type { PlaybackFrame } from '@/lib/logic/playback/frameResolver';
+import { depthOrder } from '@/lib/logic/tiltedView';
 import { Player } from '../Player';
+import { TiltedPawn } from './tilted/TiltedPawn';
 import { hasShotOutcome } from '@/lib/logic/shotTracking';
 
 interface CourtPlayersLayerProps {
@@ -24,6 +27,8 @@ interface CourtPlayersLayerProps {
   selectedDefenders?: Set<DefenderId>;
   /** Sélection simple (attaquant ou défenseur) : halo cyan. */
   selectedPlayerId?: import('@/lib/types').PlayerId | null;
+  /** Vue inclinée : socles et tri par profondeur. */
+  tilted?: boolean;
 }
 
 /** Retourne un gazeOrientation de remplacement (en degrés, convention horaire
@@ -48,7 +53,7 @@ function screenerGazeOverride(id: AttackerId, frame: PlaybackFrame): number | un
   return (Math.atan2(dx, -dy) * 180) / Math.PI;
 }
 
-export function CourtPlayersLayer({ state, frame, selectedDefenders, selectedPlayerId }: CourtPlayersLayerProps) {
+export function CourtPlayersLayer({ state, frame, selectedDefenders, selectedPlayerId, tilted = false }: CourtPlayersLayerProps) {
   const screenerIds = new Set<AttackerId>();
   if (frame.screen?.screener) screenerIds.add(frame.screen.screener);
   frame.offBallScreens.forEach((s) => screenerIds.add(s.screener));
@@ -66,120 +71,127 @@ export function CourtPlayersLayer({ state, frame, selectedDefenders, selectedPla
   const showAttackers = state.showAttackers !== false;
   const showDefenders = state.showDefenders !== false;
 
+  interface SpriteItem {
+    key: string;
+    pos: Point;
+    y: number;
+    isAttacker: boolean;
+    isScreener: boolean;
+    node: ReactNode;
+  }
+
+  const attackerItem = (id: AttackerId, pos: Point, isScreener: boolean): SpriteItem => ({
+    key: isScreener ? `screener-${id}` : id,
+    pos,
+    y: pos.y,
+    isAttacker: true,
+    isScreener,
+    node: (
+      <Player
+        id={id}
+        pos={pos}
+        isAttacker
+        isForcedScreener={id === forcedScreenerId}
+        isSelected={id === selectedPlayerId}
+        showLockBadges={state.showLockBadges !== false}
+        showForcedScreenerBadge={state.showForcedScreenerBadge !== false}
+        orientation={frame.attVisuals[id]?.orientation}
+        gazeOrientation={screenerGazeOverride(id, frame) ?? frame.attVisuals[id]?.gazeOrientation}
+        facing={frame.attVisuals[id]?.facing}
+        armBallSide={frame.attVisuals[id]?.armBallSide}
+        armManSide={frame.attVisuals[id]?.armManSide}
+        isScreening={frame.attackerIsScreening?.[id] === true}
+        isCarrier={id === frame.carrier}
+        isShooting={id === frame.carrier && hasShotOutcome(state.steps[frame.stepIdx])}
+        dominantHand={state.attackerHands?.[id] ?? 'right'}
+        isActivelyDribbling={frame.attVisuals[id]?.isActivelyDribbling}
+        isPostShotRecovery={frame.attVisuals[id]?.isPostShotRecovery}
+        isPassing={frame.attVisuals[id]?.isPassing}
+        isCutting={frame.attVisuals[id]?.isCutting}
+        name={state.playerNames?.[id]}
+        number={state.playerNumbers?.[id]}
+        showName={state.showPlayerNames !== false}
+        uprightText={tilted}
+      />
+    ),
+  });
+
+  const defenderItem = (id: DefenderId, p: ComputedDefense[DefenderId]): SpriteItem => ({
+    key: id,
+    pos: p,
+    y: p.y,
+    isAttacker: false,
+    isScreener: false,
+    node: (
+      <Player
+        id={id}
+        pos={p}
+        isAttacker={false}
+        isCarrierDefender={p.isCarrierDefender}
+        isLate={p.late}
+        onScreen={p.onScreen}
+        screenPhase={p.screenPhase}
+        helpFactor={p.helpFactor}
+        facing={p.facing}
+        isOverridden={!!state.steps[state.activeStep]?.defenseOverrides?.[id]}
+        closingOut={p.closingOut}
+        overClosed={p.overClosed}
+        closeoutQuality={p.closeoutQuality}
+        weakSideAnchor={p.weakSideAnchor}
+        blitzRecovering={p.blitzRecovering}
+        denying={p.denying}
+        pnrRole={p.pnrRole}
+        rotation={p.rotation}
+        transitionRole={p.transitionRole}
+        mismatchSeverity={p.mismatchSeverity}
+        scrammedThisStep={p.scrammedThisStep}
+        mismatchThreshold={state.mismatchThreshold ?? 2}
+        showMismatchBadges={state.showMismatchBadges !== false}
+        orientation={p.orientation}
+        gazeOrientation={p.gazeOrientation}
+        armBallSide={p.armBallSide}
+        armManSide={p.armManSide}
+        showStateRings={state.showStateRings !== false}
+        showLockBadges={state.showLockBadges !== false}
+        showLateRing={state.showLateRing !== false}
+        showCloseoutRing={state.showCloseoutRing !== false}
+        showDenyingRing={state.showDenyingRing !== false}
+        isSelected={selectedDefenders?.has(id) || id === selectedPlayerId}
+        name={state.playerNames?.[id]}
+        number={state.playerNumbers?.[id]}
+        showName={state.showPlayerNames !== false}
+        uprightText={tilted}
+      />
+    ),
+  });
+
+  // Ordre classique inchangé : attaquants, défenseurs, puis poseurs.
+  const items: SpriteItem[] = [
+    ...(showAttackers
+      ? (Object.entries(frame.off) as [AttackerId, Point][])
+          .filter(([id]) => !screenerIds.has(id))
+          .map(([id, pos]) => attackerItem(id, pos, false))
+      : []),
+    ...(showDefenders
+      ? (Object.entries(frame.defPos) as [DefenderId, ComputedDefense[DefenderId]][])
+          .map(([id, p]) => defenderItem(id, p))
+      : []),
+    ...(showAttackers
+      ? Array.from(screenerIds)
+          .filter((id) => !!frame.off[id])
+          .map((id) => attackerItem(id, frame.off[id], true))
+      : []),
+  ];
+
   return (
     <g>
-      {showAttackers && (Object.entries(frame.off) as [AttackerId, Point][])
-        .filter(([id]) => !screenerIds.has(id))
-        .map(([id, pos]) => {
-          const gazeOverride = screenerGazeOverride(id, frame);
-          const finalGaze =
-            gazeOverride !== undefined ? gazeOverride : frame.attVisuals[id]?.gazeOrientation;
-          return (
-            <Player
-              key={id}
-              id={id}
-              pos={pos}
-              isAttacker
-              isForcedScreener={id === forcedScreenerId}
-              isSelected={id === selectedPlayerId}
-              showLockBadges={state.showLockBadges !== false}
-              showForcedScreenerBadge={state.showForcedScreenerBadge !== false}
-              orientation={frame.attVisuals[id]?.orientation}
-              gazeOrientation={finalGaze}
-              facing={frame.attVisuals[id]?.facing}
-              armBallSide={frame.attVisuals[id]?.armBallSide}
-              armManSide={frame.attVisuals[id]?.armManSide}
-              isScreening={frame.attackerIsScreening?.[id] === true}
-              isCarrier={id === frame.carrier}
-              isShooting={id === frame.carrier && hasShotOutcome(state.steps[frame.stepIdx])}
-              dominantHand={state.attackerHands?.[id] ?? 'right'}
-              isActivelyDribbling={frame.attVisuals[id]?.isActivelyDribbling}
-              isPostShotRecovery={frame.attVisuals[id]?.isPostShotRecovery}
-              isPassing={frame.attVisuals[id]?.isPassing}
-              isCutting={frame.attVisuals[id]?.isCutting}
-              name={state.playerNames?.[id]}
-              number={state.playerNumbers?.[id]}
-              showName={state.showPlayerNames !== false}
-            />
-          );
-        })}
-      {showDefenders && (Object.entries(frame.defPos) as [DefenderId, ComputedDefense[DefenderId]][]).map(
-        ([id, p]) => (
-          <Player
-            key={id}
-            id={id}
-            pos={p}
-            isAttacker={false}
-            isCarrierDefender={p.isCarrierDefender}
-            isLate={p.late}
-            onScreen={p.onScreen}
-            screenPhase={p.screenPhase}
-            helpFactor={p.helpFactor}
-            facing={p.facing}
-            isOverridden={!!state.steps[state.activeStep]?.defenseOverrides?.[id]}
-            closingOut={p.closingOut}
-            overClosed={p.overClosed}
-            closeoutQuality={p.closeoutQuality}
-            weakSideAnchor={p.weakSideAnchor}
-            blitzRecovering={p.blitzRecovering}
-            denying={p.denying}
-            pnrRole={p.pnrRole}
-            rotation={p.rotation}
-            transitionRole={p.transitionRole}
-            mismatchSeverity={p.mismatchSeverity}
-            scrammedThisStep={p.scrammedThisStep}
-            mismatchThreshold={state.mismatchThreshold ?? 2}
-            showMismatchBadges={state.showMismatchBadges !== false}
-            orientation={p.orientation}
-            gazeOrientation={p.gazeOrientation}
-            armBallSide={p.armBallSide}
-            armManSide={p.armManSide}
-            showStateRings={state.showStateRings !== false}
-            showLockBadges={state.showLockBadges !== false}
-            showLateRing={state.showLateRing !== false}
-            showCloseoutRing={state.showCloseoutRing !== false}
-            showDenyingRing={state.showDenyingRing !== false}
-            isSelected={selectedDefenders?.has(id) || id === selectedPlayerId}
-            name={state.playerNames?.[id]}
-            number={state.playerNumbers?.[id]}
-            showName={state.showPlayerNames !== false}
-          />
-        )
-      )}
-      {showAttackers && Array.from(screenerIds).map((id) => {
-        if (!frame.off[id]) return null;
-        const gazeOverride = screenerGazeOverride(id, frame);
-        const finalGaze =
-          gazeOverride !== undefined ? gazeOverride : frame.attVisuals[id]?.gazeOrientation;
-        return (
-          <Player
-            key={`screener-${id}`}
-            id={id}
-            pos={frame.off[id]}
-            isAttacker
-            isForcedScreener={id === forcedScreenerId}
-            isSelected={id === selectedPlayerId}
-            showLockBadges={state.showLockBadges !== false}
-            showForcedScreenerBadge={state.showForcedScreenerBadge !== false}
-            orientation={frame.attVisuals[id]?.orientation}
-            gazeOrientation={finalGaze}
-            facing={frame.attVisuals[id]?.facing}
-            armBallSide={frame.attVisuals[id]?.armBallSide}
-            armManSide={frame.attVisuals[id]?.armManSide}
-            isScreening={frame.attackerIsScreening?.[id] === true}
-            isCarrier={id === frame.carrier}
-            isShooting={id === frame.carrier && hasShotOutcome(state.steps[frame.stepIdx])}
-            dominantHand={state.attackerHands?.[id] ?? 'right'}
-            isActivelyDribbling={frame.attVisuals[id]?.isActivelyDribbling}
-            isPostShotRecovery={frame.attVisuals[id]?.isPostShotRecovery}
-            isPassing={frame.attVisuals[id]?.isPassing}
-            isCutting={frame.attVisuals[id]?.isCutting}
-            name={state.playerNames?.[id]}
-            number={state.playerNumbers?.[id]}
-            showName={state.showPlayerNames !== false}
-          />
-        );
-      })}
+      {(tilted ? depthOrder(items) : items).map((item) => tilted ? (
+        <TiltedPawn key={item.key} pos={item.pos} isAttacker={item.isAttacker}>
+          {item.node}
+        </TiltedPawn>
+      ) : (
+        <Fragment key={item.key}>{item.node}</Fragment>
+      ))}
     </g>
   );
 }

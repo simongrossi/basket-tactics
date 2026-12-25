@@ -139,4 +139,47 @@ describe('vue inclinée', () => {
     fireEvent.pointerUp(player, { pointerId: 1, clientX: 380, clientY: 300 });
     expect(props.onAddAnnotation).not.toHaveBeenCalled();
   });
+
+  it('pose chaque joueur sur un socle, du plus loin au plus proche', () => {
+    const { container } = renderCourt();
+    const pawns = Array.from(container.querySelectorAll('[data-pawn-y]'));
+    expect(pawns).toHaveLength(10);
+    const ys = pawns.map((p) => Math.round(Number(p.getAttribute('data-pawn-y'))));
+    expect(ys).toEqual([...ys].sort((a, b) => a - b));
+  });
+
+  it('redresse le numéro des joueurs', () => {
+    const { container } = renderCourt();
+    expect(container.querySelector('g[data-id="O1"] .bt-jersey')?.getAttribute('transform')).toContain('scale(1 1.30');
+  });
+
+  it('dessine les tracés sous les joueurs', () => {
+    const base = makeInitialState();
+    const state = {
+      ...base,
+      steps: base.steps.map((step, i) => i !== 0 ? step : {
+        ...step,
+        annotations: [{
+          type: 'cut' as const, fromId: 'O2' as const,
+          from: step.off.O2, to: { x: step.off.O2.x, y: step.off.O2.y - 60 },
+        }],
+      }),
+    };
+    const order = (view: 'classic' | 'tilted') => {
+      const { container, unmount } = renderCourt({ state, view });
+      const line = container.querySelector('[data-annotation-idx]')!;
+      const player = container.querySelector('g[data-id="O1"]')!;
+      const lineFirst = !!(line.compareDocumentPosition(player) & Node.DOCUMENT_POSITION_FOLLOWING);
+      unmount();
+      return lineFirst;
+    };
+    expect(order('tilted')).toBe(true);
+    expect(order('classic')).toBe(false);
+  });
+
+  it('ne met ni socle ni texte redressé en vue classique', () => {
+    const { container } = renderCourt({ view: 'classic' });
+    expect(container.querySelector('[data-pawn-y]')).toBeNull();
+    expect(container.querySelector('.bt-jersey')?.hasAttribute('transform')).toBe(false);
+  });
 });

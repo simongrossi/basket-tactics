@@ -2,6 +2,7 @@ import type { DefenderRotationState, Point, ScreenContactPhase } from '@/lib/typ
 import { PLAYER_RADIUS } from '@/lib/data/court';
 import { angleDiff, normalizeAngle, angleFromNorth } from '@/lib/logic/angles';
 import { carrierHandPosition } from '@/lib/logic/geometry';
+import { uprightTransform } from '@/lib/logic/tiltedView';
 
 interface PlayerProps {
   id: string;
@@ -45,6 +46,8 @@ interface PlayerProps {
   name?: string;
   number?: string;
   showName?: boolean;
+  /** Vue inclinée : numéro et nom restent face à la caméra. */
+  uprightText?: boolean;
   /** Rôle PnR (P1) — affiche un anneau distinct selon la rotation. */
   pnrRole?: 'tag' | 'x-out' | 'stunt';
   /** P4.4 — état de rotation (mémoire de rotation). */
@@ -143,6 +146,7 @@ export function Player({
   name,
   number,
   showName = true,
+  uprightText = false,
 }: PlayerProps) {
   const fill = isAttacker ? '#D85A30' : '#378ADD';
   const jerseyTrim = isAttacker ? '#FED7AA' : '#BAE6FD';
@@ -738,6 +742,7 @@ export function Player({
         stroke="#FFFFFF"
         strokeWidth={2}
         className="bt-jersey"
+        transform={uprightText ? uprightTransform(pos.x, pos.y - r * 0.05) : undefined}
         style={{ paintOrder: 'stroke fill' }}
       >
         {number || id}
@@ -745,7 +750,8 @@ export function Player({
       {showName && name && (
         <text
           x={pos.x}
-          y={pos.y + r + 12}
+          y={pos.y + r + (uprightText ? 24 : 12)}
+          transform={uprightText ? uprightTransform(pos.x, pos.y + r + 24) : undefined}
           textAnchor="middle"
           fill={isAttacker ? '#fdba74' : '#bfdbfe'}
           fontSize={9}

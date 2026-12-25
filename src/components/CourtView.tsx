@@ -674,6 +674,60 @@ export function CourtView(props: CourtViewProps) {
     setTransform(fitCamera(metrics, COURT.width, courtViewBoxHeight()));
   };
 
+  const annotationsLayer = (
+    <g>
+      {/* Actions qui partent de l'étape affichée (passes comprises, bien
+          que stockées sur l'étape d'arrivée) — cf. stepActions. */}
+      {actionsOfStep(state.steps, frame.stepIdx)
+        .filter(({ annotation }) =>
+          isActiveAttacker(annotation.fromId, state.playerCount) &&
+          (!annotation.toId || isActiveAttacker(annotation.toId, state.playerCount))
+        )
+        .map(({ annotation: a, index, stepIdx: annoStep }) => {
+          const hasWps = !!a.waypoints && a.waypoints.length > 0;
+          const isSelected = !!selectedAnnotation
+            && selectedAnnotation.stepIdx === annoStep
+            && selectedAnnotation.index === index;
+          return (
+            <g
+              key={`${annoStep}-${index}`}
+              data-annotation-idx={index}
+              data-annotation-step={annoStep}
+              data-annotation-selected={isSelected ? 'true' : undefined}
+              style={{
+                cursor: editingBlocked ? undefined : 'pointer',
+                filter: isSelected ? 'drop-shadow(0 0 3px rgba(6, 182, 212, 0.95))' : undefined,
+              }}
+            >
+              <AnnotationView annotation={a} />
+              {/* Hit-test invisible : élargit la zone de sélection au
+                  doigt (courbe ou droite). */}
+              {hasWps ? (
+                <path
+                  d={polylinePath([a.from, ...a.waypoints!, a.to])}
+                  fill="none"
+                  stroke="transparent"
+                  strokeWidth={Math.max(28, 44 / Math.max(0.1, screenScale))}
+                  strokeLinecap="round"
+                />
+              ) : (
+                <line
+                  x1={a.from.x}
+                  y1={a.from.y}
+                  x2={a.to.x}
+                  y2={a.to.y}
+                  stroke="transparent"
+                  strokeWidth={Math.max(28, 44 / Math.max(0.1, screenScale))}
+                  strokeLinecap="round"
+                />
+              )}
+            </g>
+          );
+        })}
+      {!editingBlocked && pending && pending.from && <AnnotationView annotation={pending as Annotation} preview />}
+    </g>
+  );
+
   return (
     <div
       onContextMenu={onContextMenu}
@@ -857,12 +911,16 @@ export function CourtView(props: CourtViewProps) {
           <GhostLayer state={state} stepIdx={state.activeStep - 1} currentStepIdx={state.activeStep} />
         )}
 
+        {/* Vue inclinée : une flèche au sol ne doit pas traverser un pion. */}
+        {tilted && annotationsLayer}
+
         {/* ---- Sprites joueurs ---- */}
         <CourtPlayersLayer
           state={state}
           frame={frame}
           selectedDefenders={selectedDefenders}
           selectedPlayerId={selectedPlayerId}
+          tilted={tilted}
         />
 
         {/* Anneau de progression de l'appui long : le coach voit que le menu
@@ -1191,57 +1249,7 @@ export function CourtView(props: CourtViewProps) {
         })()}
 
         {/* ---- Annotations + preview ---- */}
-        <g>
-          {/* Actions qui partent de l'étape affichée (passes comprises, bien
-              que stockées sur l'étape d'arrivée) — cf. stepActions. */}
-          {actionsOfStep(state.steps, frame.stepIdx)
-            .filter(({ annotation }) =>
-              isActiveAttacker(annotation.fromId, state.playerCount) &&
-              (!annotation.toId || isActiveAttacker(annotation.toId, state.playerCount))
-            )
-            .map(({ annotation: a, index, stepIdx: annoStep }) => {
-              const hasWps = !!a.waypoints && a.waypoints.length > 0;
-              const isSelected = !!selectedAnnotation
-                && selectedAnnotation.stepIdx === annoStep
-                && selectedAnnotation.index === index;
-              return (
-                <g
-                  key={`${annoStep}-${index}`}
-                  data-annotation-idx={index}
-                  data-annotation-step={annoStep}
-                  data-annotation-selected={isSelected ? 'true' : undefined}
-                  style={{
-                    cursor: editingBlocked ? undefined : 'pointer',
-                    filter: isSelected ? 'drop-shadow(0 0 3px rgba(6, 182, 212, 0.95))' : undefined,
-                  }}
-                >
-                  <AnnotationView annotation={a} />
-                  {/* Hit-test invisible : élargit la zone de sélection au
-                      doigt (courbe ou droite). */}
-                  {hasWps ? (
-                    <path
-                      d={polylinePath([a.from, ...a.waypoints!, a.to])}
-                      fill="none"
-                      stroke="transparent"
-                      strokeWidth={Math.max(28, 44 / Math.max(0.1, screenScale))}
-                      strokeLinecap="round"
-                    />
-                  ) : (
-                    <line
-                      x1={a.from.x}
-                      y1={a.from.y}
-                      x2={a.to.x}
-                      y2={a.to.y}
-                      stroke="transparent"
-                      strokeWidth={Math.max(28, 44 / Math.max(0.1, screenScale))}
-                      strokeLinecap="round"
-                    />
-                  )}
-                </g>
-              );
-            })}
-          {!editingBlocked && pending && pending.from && <AnnotationView annotation={pending as Annotation} preview />}
-        </g>
+        {!tilted && annotationsLayer}
 
         {/* Poignées d'édition des annotations de mouvement — pause uniquement
             pour ne pas polluer la lecture. L'overlay vit après les annotations
