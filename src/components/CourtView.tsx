@@ -80,6 +80,7 @@ import type { DefenderPursuit } from '@/hooks/useAppState';
 import { useCourtPointerHandlers } from '@/hooks/useCourtPointerHandlers';
 import { focusKindOf } from '@/hooks/useKeyboardShortcuts';
 import { CourtPlayersLayer } from './court/CourtPlayersLayer';
+import { TiltedBall } from './court/tilted/TiltedBall';
 import { TiltedFloor } from './court/tilted/TiltedFloor';
 import { TiltedHoop } from './court/tilted/TiltedHoop';
 import { TILT_SCALE_Y, courtViewport, type CourtViewKind } from '@/lib/logic/tiltedView';
@@ -1328,13 +1329,24 @@ export function CourtView(props: CourtViewProps) {
             />
           );
         })()}
-        <Ball
-          pos={frame.ballPos}
-          carrierPos={frame.off[frame.carrier]}
-          carrierOrientation={frame.attVisuals[frame.carrier]?.orientation}
-          dominantHand={state.attackerHands?.[frame.carrier] ?? 'right'}
-          inFlight={frame.ballInFlight}
-        />
+        {tilted ? (
+          <TiltedBall
+            pos={frame.ballPos}
+            inFlight={frame.ballInFlight}
+            carrierPos={frame.off[frame.carrier]}
+            carrierOrientation={frame.attVisuals[frame.carrier]?.orientation}
+            dominantHand={state.attackerHands?.[frame.carrier] ?? 'right'}
+            pass={frame.ballPass}
+          />
+        ) : (
+          <Ball
+            pos={frame.ballPos}
+            carrierPos={frame.off[frame.carrier]}
+            carrierOrientation={frame.attVisuals[frame.carrier]?.orientation}
+            dominantHand={state.attackerHands?.[frame.carrier] ?? 'right'}
+            inFlight={frame.ballInFlight}
+          />
+        )}
         {analysis && threatData && <ThreatOverlay off={frame.off} threats={threatData} show layer="badges" />}
 
         {/* #4 — Rectangle de sélection (marquee) pendant Shift+drag dans le vide. */}

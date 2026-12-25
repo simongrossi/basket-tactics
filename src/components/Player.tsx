@@ -1107,7 +1107,6 @@ export function Ball({ pos, carrierPos, carrierOrientation, dominantHand, inFlig
 
   // Rayon du ballon avec effet 3D subtil (grossit quand il monte vers la caméra)
   const r = hasZ ? 7.5 + Math.min(3.5, z * 0.035) : (inFlight ? 8.5 : 7.5);
-  const seamColor = '#1F140A';
 
   return (
     <g pointerEvents="none">
@@ -1136,64 +1135,24 @@ export function Ball({ pos, carrierPos, carrierOrientation, dominantHand, inFlig
       )}
 
       {/* Ballon stylisé avec nervures de basket et reflet 3D */}
-      <g transform={`translate(${p.x}, ${p.y})`}>
-        {/* Disque principal du ballon : orange basket éclatant */}
-        <circle
-          cx={0}
-          cy={0}
-          r={r}
-          fill="#FF6A00"
-          stroke={inFlight ? '#FFFFFF' : '#2D1602'}
-          strokeWidth={inFlight ? 1.8 : 1.2}
-        />
+      <BallSprite x={p.x} y={p.y} r={r} inFlight={inFlight} />
+    </g>
+  );
+}
 
-        {/* Nervure centrale verticale */}
-        <line
-          x1={0}
-          y1={-r}
-          x2={0}
-          y2={r}
-          stroke={seamColor}
-          strokeWidth={0.9}
-        />
-
-        {/* Nervure centrale horizontale */}
-        <line
-          x1={-r}
-          y1={0}
-          x2={r}
-          y2={0}
-          stroke={seamColor}
-          strokeWidth={0.9}
-        />
-
-        {/* Nervure courbe gauche (arc caractéristique du ballon de basket) */}
-        <path
-          d={`M ${-r * 0.707} ${-r * 0.707} Q ${-r * 0.22} 0 ${-r * 0.707} ${r * 0.707}`}
-          fill="none"
-          stroke={seamColor}
-          strokeWidth={0.8}
-        />
-
-        {/* Nervure courbe droite (arc caractéristique du ballon de basket) */}
-        <path
-          d={`M ${r * 0.707} ${-r * 0.707} Q ${r * 0.22} 0 ${r * 0.707} ${r * 0.707}`}
-          fill="none"
-          stroke={seamColor}
-          strokeWidth={0.8}
-        />
-
-        {/* Reflet de brillance 3D en haut à gauche */}
-        <ellipse
-          cx={-r * 0.32}
-          cy={-r * 0.32}
-          rx={r * 0.26}
-          ry={r * 0.14}
-          transform={`rotate(-40, ${-r * 0.32}, ${-r * 0.32})`}
-          fill="#FFFFFF"
-          opacity={0.42}
-        />
-      </g>
+/** Dessin du ballon seul, partagé par les deux vues. */
+export function BallSprite({ x, y, r, inFlight }: {
+  x: number; y: number; r: number; inFlight?: boolean;
+}) {
+  const seamColor = '#1F140A';
+  return (
+    <g transform={`translate(${x}, ${y})`}>
+      <circle cx={0} cy={0} r={r} fill="#FF6A00" stroke={inFlight ? '#FFFFFF' : '#2D1602'} strokeWidth={inFlight ? 1.8 : 1.2} />
+      <line x1={0} y1={-r} x2={0} y2={r} stroke={seamColor} strokeWidth={0.9} />
+      <line x1={-r} y1={0} x2={r} y2={0} stroke={seamColor} strokeWidth={0.9} />
+      <path d={`M ${-r * 0.707} ${-r * 0.707} Q ${-r * 0.22} 0 ${-r * 0.707} ${r * 0.707}`} fill="none" stroke={seamColor} strokeWidth={0.8} />
+      <path d={`M ${r * 0.707} ${-r * 0.707} Q ${r * 0.22} 0 ${r * 0.707} ${r * 0.707}`} fill="none" stroke={seamColor} strokeWidth={0.8} />
+      <ellipse cx={-r * 0.32} cy={-r * 0.32} rx={r * 0.26} ry={r * 0.14} transform={`rotate(-40, ${-r * 0.32}, ${-r * 0.32})`} fill="#FFFFFF" opacity={0.42} />
     </g>
   );
 }
