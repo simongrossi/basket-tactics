@@ -1699,7 +1699,7 @@ export default function Page() {
         }
         @media (max-width: 640px) {
           .bt-court-view-toggle.below-header {
-            top: 104px;
+            top: 100px;
           }
           .bt-court-view-toggle span {
             display: none;
