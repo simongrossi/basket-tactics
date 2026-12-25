@@ -241,6 +241,24 @@ export function curveAroundObstacle(
   };
 }
 
+/** Position au sol du ballon dans la main dominante, selon l'orientation du
+ *  buste (degrés, sens horaire). Partagée par les deux vues du terrain. */
+export function carrierHandPosition(
+  carrier: Point,
+  orientation: number,
+  dominantHand: 'right' | 'left' = 'right'
+): Point {
+  const localX = (dominantHand === 'left' ? -1 : 1) * 16;
+  const localY = -16;
+  const rad = (orientation * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  return {
+    x: carrier.x + localX * cos - localY * sin,
+    y: carrier.y + localX * sin + localY * cos,
+  };
+}
+
 /**
  * Position du ballon entre deux étapes, en respectant deux cas :
  *

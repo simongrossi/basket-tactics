@@ -1,6 +1,7 @@
 import type { DefenderRotationState, Point, ScreenContactPhase } from '@/lib/types';
 import { PLAYER_RADIUS } from '@/lib/data/court';
 import { angleDiff, normalizeAngle, angleFromNorth } from '@/lib/logic/angles';
+import { carrierHandPosition } from '@/lib/logic/geometry';
 
 interface PlayerProps {
   id: string;
@@ -1063,15 +1064,8 @@ interface BallProps {
 export function Ball({ pos, carrierPos, carrierOrientation, dominantHand, inFlight }: BallProps) {
   let p = pos;
   if (!inFlight && carrierPos && carrierOrientation !== undefined) {
-    const handSign = dominantHand === 'left' ? -1 : 1;
-    const localX = handSign * 16;
-    const localY = -16;
-    const rad = (carrierOrientation * Math.PI) / 180;
-    const cos = Math.cos(rad);
-    const sin = Math.sin(rad);
     p = {
-      x: carrierPos.x + localX * cos - localY * sin,
-      y: carrierPos.y + localX * sin + localY * cos,
+      ...carrierHandPosition(carrierPos, carrierOrientation, dominantHand),
       ...(pos?.z !== undefined ? { z: pos.z } : {}),
     };
   } else if (!p && carrierPos) {

@@ -236,6 +236,8 @@ export interface PlaybackFrame {
   stepIdx: number;
   ballPos: Point;
   ballInFlight: boolean;
+  /** Descriptif, pour l'affichage seulement : passe en vol et avancement 0–1. */
+  ballPass?: { kind: 'direct' | 'lob' | 'bounce' | 'skip'; t: number };
   attVisuals: ComputedAttackerVisuals;
   attackerIsScreening: Partial<Record<AttackerId, boolean>>;
   attackerMovementType: Partial<Record<AttackerId, MovementType>>;
@@ -1484,6 +1486,7 @@ export function resolveFrameAt(
     stepIdx: options.stepIdx ?? idxA,
     ballPos: ball.pos,
     ballInFlight: ball.inFlight,
+    ...(ball.inFlight ? { ballPass: { kind: passKind ?? 'direct', t: passLocalT } } : {}),
     attVisuals,
     attackerIsScreening,
     attackerMovementType,
