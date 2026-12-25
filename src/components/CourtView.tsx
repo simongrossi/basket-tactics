@@ -80,6 +80,9 @@ import type { DefenderPursuit } from '@/hooks/useAppState';
 import { useCourtPointerHandlers } from '@/hooks/useCourtPointerHandlers';
 import { focusKindOf } from '@/hooks/useKeyboardShortcuts';
 import { CourtPlayersLayer } from './court/CourtPlayersLayer';
+import { TiltedFloor } from './court/tilted/TiltedFloor';
+import { TiltedHoop } from './court/tilted/TiltedHoop';
+import { TILT_SCALE_Y, courtViewport, type CourtViewKind } from '@/lib/logic/tiltedView';
 import { CourtMenus, type CtxMenuState, type ZoneRegionMenuState } from './court/CourtMenus';
 import { SnapGuideOverlay } from './court/SnapGuideOverlay';
 import { DetectionBadgesOverlay } from './court/DetectionBadgesOverlay';
@@ -185,6 +188,8 @@ interface CourtViewProps {  onFrameChange?: (snapshot: DisplayedCourtFrame) => v
   isPlayerMode?: boolean;
   /** Terrain de consultation (page Simulation) : pas de commandes d'édition. */
   readOnly?: boolean;
+  /** Vue du terrain. `tilted` force la lecture seule. Default 'classic'. */
+  view?: CourtViewKind;
   /** Enregistrement manuel : autorise uniquement les déplacements joueurs,
    *  leur sélection et la navigation du terrain. */
   gesturesOnly?: boolean;
@@ -206,7 +211,9 @@ interface CourtViewProps {  onFrameChange?: (snapshot: DisplayedCourtFrame) => v
 export function CourtView(props: CourtViewProps) {
   const { analysis, development } = useInterfaceLevel();
   const { state } = props;
-  const readOnly = !!props.readOnly || !!props.recordedFrame;
+  const view = props.view ?? 'classic';
+  const tilted = view === 'tilted';
+  const readOnly = !!props.readOnly || !!props.recordedFrame || tilted;
   // Les callbacks d'un rAF de drag déjà en attente doivent aussi respecter
   // un passage immédiat en lecture seule (arrêt/import d'un enregistrement).
   const readOnlyRef = useRef(readOnly);
@@ -224,12 +231,10 @@ export function CourtView(props: CourtViewProps) {
   // le terrain est réduit (~0,59), donc 22 unités ne font que ~13 px.
   const [screenScale, setScreenScale] = useState(1);
   // Hauteur du viewBox courante, lue sans dépendre du rendu (closures stables).
-  const fullCourtRef = useRef(state.fullCourt);
-  fullCourtRef.current = state.fullCourt;
-  const courtViewBoxHeight = useCallback(
-    () => (fullCourtRef.current ? FULL_COURT_HEIGHT : COURT.height),
-    []
-  );
+  const viewport = courtViewport(view, state.fullCourt);
+  const viewportHeightRef = useRef(viewport.height);
+  viewportHeightRef.current = viewport.height;
+  const courtViewBoxHeight = useCallback(() => viewportHeightRef.current, []);
   /** Métriques écran du terrain, recalculées à la demande. En environnement
    *  sans layout (tests/SSR), on retombe sur 1 unité = 1 px. */
   const readMetrics = useCallback(() => {
@@ -374,16 +379,16 @@ export function CourtView(props: CourtViewProps) {
     };
   }, [courtViewBoxHeight, readMetrics]);
 
-  // Passage demi-terrain ↔ terrain complet : on recadre, sinon le zoom/pan
-  // calculé pour l'ancien viewBox laisse le terrain hors champ.
-  const prevFullCourtRef = useRef(state.fullCourt);
+  // Changement de terrain ou de vue : on recadre, sinon le zoom/pan calculé
+  // pour l'ancien viewBox laisse le terrain hors champ.
+  const prevViewportHeightRef = useRef(viewport.height);
   useEffect(() => {
-    if (prevFullCourtRef.current === state.fullCourt) return;
-    prevFullCourtRef.current = state.fullCourt;
+    if (prevViewportHeightRef.current === viewport.height) return;
+    prevViewportHeightRef.current = viewport.height;
     const metrics = readMetrics();
     if (!metrics) return;
     setTransform(fitCamera(metrics, COURT.width, courtViewBoxHeight()));
-  }, [state.fullCourt, courtViewBoxHeight, readMetrics]);
+  }, [viewport.height, courtViewBoxHeight, readMetrics]);
 
   // Redimensionnement / rotation : on garde le terrain dans la fenêtre.
   useEffect(() => {
@@ -429,7 +434,7 @@ export function CourtView(props: CourtViewProps) {
       ro?.disconnect();
       window.removeEventListener('resize', schedule);
     };
-  }, [transform, state.fullCourt]);
+  }, [transform, viewport.height]);
 
   // Esc clear les sélections (le geste en cours est géré en amont par le
   // hook, qui intercepte Échap en capture tant qu'un drag/tracé est actif).
@@ -703,7 +708,7 @@ export function CourtView(props: CourtViewProps) {
           if (props.externalSvgRef) props.externalSvgRef.current = el;
         }}
         className={props.isPlayerMode || readOnly ? 'bt-player-mode' : undefined}
-        viewBox={`0 0 ${COURT.width} ${state.fullCourt ? FULL_COURT_HEIGHT : COURT.height}`}
+        viewBox={`0 0 ${viewport.width} ${viewport.height}`}
         preserveAspectRatio="xMidYMid meet"
         style={{
           width: '100%',
@@ -728,12 +733,19 @@ export function CourtView(props: CourtViewProps) {
       >
         <ArrowMarkers />
         <g ref={contentRef} transform={`translate(${transform.x}, ${transform.y}) scale(${transform.scale})`}>
+          <g
+            data-court-floor
+            transform={tilted ? `translate(0 ${viewport.headroom}) scale(1 ${TILT_SCALE_Y})` : undefined}
+          >
+          {tilted && <TiltedFloor fullCourt={state.fullCourt} theme={state.courtTheme} />}
           <CourtBackground
             fullCourt={state.fullCourt}
             attackingDirection={state.attackingDirection}
             courtTheme={state.courtTheme}
             showSpacingSpots={state.showSpacingSpots}
+            hideHoops={tilted}
           />
+          {tilted && <TiltedHoop end="far" />}
 
         {/* #2 — Feedback visuel snap-to-grid pendant le drag avec Ctrl/Cmd. */}
         <SnapGuideOverlay
@@ -1353,6 +1365,8 @@ export function CourtView(props: CourtViewProps) {
             <animate attributeName="r" values={`${PLAYER_RADIUS + 6};${PLAYER_RADIUS + 10};${PLAYER_RADIUS + 6}`} dur="1.2s" repeatCount="indefinite" />
           </circle>
         )}
+          {tilted && state.fullCourt && <TiltedHoop end="near" />}
+          </g>
         </g>
       </svg>
 

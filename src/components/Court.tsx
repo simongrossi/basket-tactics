@@ -29,6 +29,8 @@ interface CourtBackgroundProps {
   courtTheme?: 'classic' | 'blackboard' | 'modern';
   /** Affiche les repères de spacing (Corners, Wings, Slots, Dunker spots, Nail) */
   showSpacingSpots?: boolean;
+  /** Masque les paniers à plat : la vue inclinée les dessine en relief. */
+  hideHoops?: boolean;
 }
 
 const THEME_STYLES = {
@@ -59,7 +61,10 @@ const LINE_WIDTH = 3;
  * du panier en haut. Les fonctions de symétrie pour le terrain complet
  * miroitent ce demi-terrain autour de y = MIDLINE_Y.
  */
-function HalfCourt({ theme = 'classic' }: { theme?: 'classic' | 'blackboard' | 'modern' }) {
+function HalfCourt({ theme = 'classic', hideHoop = false }: {
+  theme?: 'classic' | 'blackboard' | 'modern';
+  hideHoop?: boolean;
+}) {
   const cx = 300;
   const baseY = 20; // ligne de fond
   const colors = THEME_STYLES[theme] ?? THEME_STYLES.classic;
@@ -123,39 +128,43 @@ function HalfCourt({ theme = 'classic' }: { theme?: 'classic' | 'blackboard' | '
         strokeWidth={LINE_WIDTH}
       />
 
-      {/* Backboard (planche) — rectangle plein 1.78 m × 16 cm (vue de dessus).
-       *  Avant : line strokeWidth=4 (trop fin, ne se voit pas). Rectangle de
-       *  6 px de hauteur = présence visuelle nette tout en respectant
-       *  l'échelle (la planche réelle a 16 cm de profondeur en vue de dessus). */}
-      <rect
-        x={cx - BACKBOARD_HALF_WIDTH}
-        y={BACKBOARD_Y - 3}
-        width={BACKBOARD_HALF_WIDTH * 2}
-        height={6}
-        fill={lineColor}
-        stroke={lineColor}
-        strokeWidth={1}
-        rx={1}
-      />
-      {/* Petit segment qui rattache la planche au panier (rim mount) */}
-      <line
-        x1={cx}
-        y1={BACKBOARD_Y}
-        x2={cx}
-        y2={HOOP.y - HOOP_RADIUS}
-        stroke={lineColor}
-        strokeWidth={2}
-      />
+      {!hideHoop && (
+        <g data-flat-hoop>
+          {/* Backboard (planche) — rectangle plein 1.78 m × 16 cm (vue de dessus).
+           *  Avant : line strokeWidth=4 (trop fin, ne se voit pas). Rectangle de
+           *  6 px de hauteur = présence visuelle nette tout en respectant
+           *  l'échelle (la planche réelle a 16 cm de profondeur en vue de dessus). */}
+          <rect
+            x={cx - BACKBOARD_HALF_WIDTH}
+            y={BACKBOARD_Y - 3}
+            width={BACKBOARD_HALF_WIDTH * 2}
+            height={6}
+            fill={lineColor}
+            stroke={lineColor}
+            strokeWidth={1}
+            rx={1}
+          />
+          {/* Petit segment qui rattache la planche au panier (rim mount) */}
+          <line
+            x1={cx}
+            y1={BACKBOARD_Y}
+            x2={cx}
+            y2={HOOP.y - HOOP_RADIUS}
+            stroke={lineColor}
+            strokeWidth={2}
+          />
 
-      {/* Anneau du panier */}
-      <circle
-        cx={HOOP.x}
-        cy={HOOP.y}
-        r={HOOP_RADIUS}
-        fill="none"
-        stroke={colors.ring}
-        strokeWidth={2.5}
-      />
+          {/* Anneau du panier */}
+          <circle
+            cx={HOOP.x}
+            cy={HOOP.y}
+            r={HOOP_RADIUS}
+            fill="none"
+            stroke={colors.ring}
+            strokeWidth={2.5}
+          />
+        </g>
+      )}
 
       {/* Marques sur les côtés de la raquette (rebound positions FIBA :
           4 hash marks par côté, à 1.75/2.75/3.75/4.75 m de la baseline) */}
@@ -177,6 +186,7 @@ export function CourtBackground({
   attackingDirection = 'up',
   courtTheme = 'classic',
   showSpacingSpots = false,
+  hideHoops = false,
 }: CourtBackgroundProps) {
   const totalHeight = fullCourt ? FULL_COURT_HEIGHT : COURT.height;
   const totalInner = fullCourt ? FULL_COURT_HEIGHT - 40 : 520;
@@ -214,7 +224,7 @@ export function CourtBackground({
         strokeWidth={LINE_WIDTH}
       />
 
-      <HalfCourt theme={courtTheme} />
+      <HalfCourt theme={courtTheme} hideHoop={hideHoops} />
 
       {/* Repères discrets de spacing (spots tactiques du coach) */}
       {showSpacingSpots && (
@@ -251,7 +261,7 @@ export function CourtBackground({
         <>
           {/* Demi-terrain symétrique en bas */}
           <g transform={`translate(0 ${2 * MIDLINE_Y}) scale(1 -1)`}>
-            <HalfCourt theme={courtTheme} />
+            <HalfCourt theme={courtTheme} hideHoop={hideHoops} />
           </g>
           {/* Ligne médiane + cercle central plein */}
           <line
