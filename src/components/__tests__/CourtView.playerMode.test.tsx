@@ -143,4 +143,41 @@ describe('CourtView Player Mode restrictions', () => {
     // check drag callback not triggered
     expect(props.onBeginPlayerDrag).not.toHaveBeenCalled();
   });
+
+  function stateWithCut(): AppState {
+    const state: AppState = { ...makeInitialState(), tool: 'move' as Tool };
+    const from = state.steps[0].off.O2;
+    state.steps = state.steps.map((step, i) => i !== 0 ? step : {
+      ...step,
+      annotations: [{ type: 'cut', fromId: 'O2', from, to: { x: from.x + 90, y: from.y + 60 } }],
+    });
+    return state;
+  }
+
+  it('affiche le trace sans ses poignees de modification', () => {
+    const editor = renderCourt({ state: stateWithCut(), isPlayerMode: false });
+    expect(editor.container.querySelector('[aria-label="annotation-handles"] circle')).not.toBeNull();
+    editor.unmount();
+
+    const { container } = renderCourt({ state: stateWithCut() });
+    expect(container.querySelector('[data-annotation-idx="0"]')).not.toBeNull();
+    expect(container.querySelector('[aria-label="annotation-handles"]')).toBeNull();
+  });
+
+  it('le clic droit n\'ouvre ni menu de joueur ni barre de trace', () => {
+    const { container } = renderCourt({ state: stateWithCut() });
+    fireEvent.contextMenu(container.querySelector('g[data-id="O1"]')!);
+    expect(screen.queryByText(/marquer comme porteur/i)).toBeNull();
+    fireEvent.contextMenu(container.querySelector('[data-annotation-idx="0"]')!);
+    expect(container.querySelector('[data-annotation-selected]')).toBeNull();
+  });
+
+  it.each(['classic', 'tilted'] as const)('laisse passer les fleches de changement d\'etape (vue %s)', (view) => {
+    const { container } = renderCourt({ view });
+    const onKey = vi.fn();
+    window.addEventListener('keydown', onKey);
+    fireEvent.keyDown(container.querySelector('svg')!, { key: 'ArrowRight' });
+    window.removeEventListener('keydown', onKey);
+    expect(onKey).toHaveBeenCalledTimes(1);
+  });
 });

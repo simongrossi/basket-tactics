@@ -214,7 +214,9 @@ export function CourtView(props: CourtViewProps) {
   const { state } = props;
   const view = props.view ?? 'classic';
   const tilted = view === 'tilted';
-  const readOnly = !!props.readOnly || !!props.recordedFrame || tilted;
+  // Le mode lecteur ne modifie jamais le système : ni poignées de tracé, ni
+  // menu contextuel, ni déplacement.
+  const readOnly = !!props.readOnly || !!props.isPlayerMode || !!props.recordedFrame || tilted;
   // Les callbacks d'un rAF de drag déjà en attente doivent aussi respecter
   // un passage immédiat en lecture seule (arrêt/import d'un enregistrement).
   const readOnlyRef = useRef(readOnly);
@@ -483,7 +485,7 @@ export function CourtView(props: CourtViewProps) {
       state: pointerState,
       svgRef,
       isPlaying: props.isPlaying,
-      isPlayerMode: props.isPlayerMode || readOnly,
+      isPlayerMode: readOnly,
       disableLongPress: editingBlocked,
       onSelectPlayer: (id) => { if (!editingBlocked) setSelectedPlayerId(id); },
       onSelectAnnotation: (selection) => { if (!editingBlocked) setSelectedAnnotation(selection); },
@@ -742,7 +744,9 @@ export function CourtView(props: CourtViewProps) {
         const key = event.key.toLowerCase();
         const changesCourt = ['delete', 'backspace', 'arrowleft', 'arrowright', 'pageup', 'pagedown', ',', '.', 'm', 'p', 'd', 'r', 'e', 't'].includes(key)
           || ((event.ctrlKey || event.metaKey) && (key === 'z' || key === 'y'));
-        if (!editingBlocked || !changesCourt) return;
+        // En lecteur, resolveShortcut ne laisse déjà passer que la navigation
+        // (flèches, page suivante) : ne pas l'intercepter ici.
+        if (!editingBlocked || props.isPlayerMode || !changesCourt) return;
         event.preventDefault();
         event.stopPropagation();
       }}
@@ -763,7 +767,7 @@ export function CourtView(props: CourtViewProps) {
           (svgRef as React.MutableRefObject<SVGSVGElement | null>).current = el;
           if (props.externalSvgRef) props.externalSvgRef.current = el;
         }}
-        className={props.isPlayerMode || readOnly ? 'bt-player-mode' : undefined}
+        className={readOnly ? 'bt-player-mode' : undefined}
         viewBox={`0 0 ${viewport.width} ${viewport.height}`}
         preserveAspectRatio="xMidYMid meet"
         style={{
@@ -1674,7 +1678,7 @@ export function CourtView(props: CourtViewProps) {
         document.body
       )}
 
-      {!props.isPlaying && !props.isPlayerMode && !readOnly && (
+      {!props.isPlaying && !readOnly && (
         <CourtTouchBar
           tool={pointerState.tool}
           onSetTool={props.onSetTool}
