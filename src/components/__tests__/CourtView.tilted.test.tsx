@@ -103,6 +103,17 @@ describe('vue inclinée', () => {
     expect(container.querySelectorAll('[data-tilted-hoop]')).toHaveLength(1);
   });
 
+  it('coupe le marquage au bord du parquet en demi-terrain', () => {
+    const { container } = renderCourt();
+    const clip = container.querySelector('clipPath[id^="bt-tilted-floor"]')!;
+    expect(clip.querySelector('rect')?.getAttribute('height')).toBe('560');
+    const lines = container.querySelector('[data-court-lines]')!;
+    expect(lines.getAttribute('clip-path')).toBe(`url(#${clip.id})`);
+    cleanup();
+    const classic = renderCourt({ view: 'classic' }).container;
+    expect(classic.querySelector('[data-court-lines]')?.hasAttribute('clip-path')).toBe(false);
+  });
+
   it('dessine deux paniers sur terrain complet', () => {
     const { container } = renderCourt({ state: { ...makeInitialState(), fullCourt: true } });
     expect(container.querySelector('svg[viewBox="0 0 600 902"]')).not.toBeNull();

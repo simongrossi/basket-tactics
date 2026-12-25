@@ -81,7 +81,7 @@ import { useCourtPointerHandlers } from '@/hooks/useCourtPointerHandlers';
 import { focusKindOf } from '@/hooks/useKeyboardShortcuts';
 import { CourtPlayersLayer } from './court/CourtPlayersLayer';
 import { TiltedBall } from './court/tilted/TiltedBall';
-import { TiltedFloor } from './court/tilted/TiltedFloor';
+import { TiltedFloor, tiltedFloorClipId } from './court/tilted/TiltedFloor';
 import { TiltedHoop } from './court/tilted/TiltedHoop';
 import { TILT_SCALE_Y, courtViewport, type CourtViewKind } from '@/lib/logic/tiltedView';
 import { CourtMenus, type CtxMenuState, type ZoneRegionMenuState } from './court/CourtMenus';
@@ -793,13 +793,15 @@ export function CourtView(props: CourtViewProps) {
             transform={tilted ? `translate(0 ${viewport.headroom}) scale(1 ${TILT_SCALE_Y})` : undefined}
           >
           {tilted && <TiltedFloor fullCourt={state.fullCourt} theme={state.courtTheme} />}
-          <CourtBackground
-            fullCourt={state.fullCourt}
-            attackingDirection={state.attackingDirection}
-            courtTheme={state.courtTheme}
-            showSpacingSpots={state.showSpacingSpots}
-            hideHoops={tilted}
-          />
+          <g data-court-lines clipPath={tilted ? `url(#${tiltedFloorClipId(state.fullCourt)})` : undefined}>
+            <CourtBackground
+              fullCourt={state.fullCourt}
+              attackingDirection={state.attackingDirection}
+              courtTheme={state.courtTheme}
+              showSpacingSpots={state.showSpacingSpots}
+              hideHoops={tilted}
+            />
+          </g>
           {tilted && <TiltedHoop end="far" />}
 
         {/* #2 — Feedback visuel snap-to-grid pendant le drag avec Ctrl/Cmd. */}
