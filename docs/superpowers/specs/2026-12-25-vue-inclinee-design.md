@@ -1,6 +1,6 @@
 # Vue inclinée du terrain — Design
 
-> **Statut** : conception à valider, aucun code écrit.
+> **Statut** : conception validée le 2026-12-25. [Plan de réalisation](../plans/2026-12-25-vue-inclinee.md).
 > **Portée** : un second affichage du terrain, en consultation seulement.
 > Aucun changement du moteur (défense, écrans, trajectoires, temps).
 
@@ -51,6 +51,8 @@ défilement sans ce problème.
 4. Le changement est immédiat, sans animation, et recadre le terrain entier.
    Il n'interrompt pas la lecture et ne change pas l'instant affiché.
 5. Le zoom et le déplacement du terrain restent disponibles.
+6. En mode lecteur, l'encart d'étape du haut est masqué en vue inclinée : il
+   cacherait le panneau, et la barre du bas donne déjà la même information.
 
 ## Architecture
 
