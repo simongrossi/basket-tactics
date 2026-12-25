@@ -311,6 +311,13 @@ zones 2-3 et 1-3-1 : règles par situation (coin, poste haut, aile).
 - Spec : [fast-break](docs/superpowers/specs/2026-06-02-fast-break-outlet-lanes-design.md)
 - Plan : [fast-break](docs/superpowers/plans/2026-06-02-fast-break-outlet-lanes.md)
 
+## Livré récemment (décembre 2026)
+
+- 🟢 **Vue inclinée du terrain** (2026-12-25) — modes lecteur et présentation,
+  consultation seule. Restent possibles : animation des tirs en lecture, match
+  simulé, export.
+  [Conception](docs/superpowers/specs/2026-12-25-vue-inclinee-design.md)
+
 ## Livré récemment (juillet 2026)
 
 - 🟢 **Session 2026-07-01/02 — Comportements physiques défensifs, plan P0→P2**

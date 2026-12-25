@@ -55,6 +55,8 @@ Ce document est le point d'entrée unique pour tout agent d'assistance au code (
 | Fonctionnalité | Fichier clé | Rôle |
 | :--- | :--- | :--- |
 | **Vue du terrain (SVG)** | `src/components/CourtView.tsx` | Conteneur SVG principal, pont handlers ↔ rendu. |
+| **Vue inclinée — géométrie** | `src/lib/logic/tiltedView.ts` | Projection, hauteur du ballon, ordre de profondeur, choix de la vue. |
+| **Vue inclinée — rendu** | `src/components/court/tilted/` | Sol, panier, socles et ballon. Lecture seule, modes lecteur et présentation. |
 | **Rendu d'un joueur** | `src/components/Player.tsx` | Dessin SVG du joueur, bras Bezier, regard, numéros. |
 | **Barre enregistrement** | `src/components/ManualRecordingBar.tsx` | UI pour démarrer, arrêter, rejouer et copier les gestes. |
 | **Panneau paramètres** | `src/components/ParametresPanel.tsx` | Sliders de vitesse, règles globales, aides. |
