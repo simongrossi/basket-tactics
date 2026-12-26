@@ -47,6 +47,7 @@ import { fullStepToSeconds, getStepDurationSeconds } from '../timecode';
 import { resolveAnnotationTiming } from '../annotationTiming';
 import { activeBallCarrier, activeOffense } from '../players';
 import { avoidAttackerRoute } from './attackerRouteAvoidance';
+import { isPursuitBlocked, pursuitStep } from '../defense/pursuitContacts';
 import { headingDeg, pursuitAccelerationMultiplier } from '../defense/pursuitModulators';
 import {
   ATTACKER_SPRINT_MAX_MPS,
@@ -299,6 +300,8 @@ const TIMELINE_SUBSTEPS = 60;
 /** Cinématique physique — dépassement du budget du sous-pas toléré pour
  *  résoudre un contact (défenseur bousculé), px. */
 const COLLISION_CONTACT_SLACK_PX = 0.5;
+/** Anticipation d'un défenseur qui contourne un joueur en mouvement (s). */
+const DETOUR_LOOKAHEAD_SEC = 0.1;
 
 /** P3.1 — accélération par défaut d'un défenseur depuis l'arrêt (m/s²) :
  *  ~6 m/s atteints en ~1,3 s. Ordre de grandeur des premiers appuis d'un
@@ -756,6 +759,8 @@ export function resolveFrameAt(
   // SAUTER, sinon il réécrit la position en suivant l'homme et annule tout
   // le réalisme du contact.
   const screenLockedDefenders = new Set<DefenderId>();
+  /** Verrouillés par leur seul temps de réaction, sans contact d'écran. */
+  const reactingDefenders = new Set<DefenderId>();
   const decisions: Partial<Record<DefenderId, FrameDecision>> | null = options.collectDecisions
     ? {}
     : null;
@@ -773,6 +778,7 @@ export function resolveFrameAt(
           delayFraction,
         };
         screenLockedDefenders.add(id);
+        reactingDefenders.add(id);
         if (decisions) {
           decisions[id] = {
             screenMode: null,
@@ -1238,6 +1244,12 @@ export function resolveFrameAt(
     8,
     screenLockedDefenders
   );
+  // Destination réelle de chacun, avant que la rampe d'accélération ne la
+  // réduise au prochain appui : nécessaire pour contourner un joueur.
+  const destinations: Partial<Record<DefenderId, Point>> = {};
+  if (physicalDt) {
+    defenderIds.forEach((id) => { destinations[id] = { x: defPos[id].x, y: defPos[id].y }; });
+  }
   const motionResult = options.prevFrame
     ? applyDefenderMotionInertia({
         state,
@@ -1341,19 +1353,20 @@ export function resolveFrameAt(
       let maxStep = MAX_DEFENDER_JUMP_PX;
       if (physicalDt) {
         defenderTargets[id] = { x: c.x, y: c.y };
-        const gapPx = Math.hypot(c.x - p.x, c.y - p.y);
         const sprint = !!c.closingOut || !!c.transitionRole ||
           (c.rotation != null && c.rotation !== 'stay');
-        maxStep = Math.min(maxStep, kinematicMaxStepPx({
+        const memory = options.prevFrame!.motionMemory?.[id];
+        const stepBudget = (target: Point, stepMemory: typeof memory | { speedPxPerSec?: number }) =>
+          Math.min(MAX_DEFENDER_JUMP_PX, kinematicMaxStepPx({
           prev: p,
-          target: c,
+          target,
           dtSec: physicalDt,
-          memory: options.prevFrame!.motionMemory?.[id],
+          memory: stepMemory,
           maxSpeedMps: defenderSpeedCapMps({
-            moveDx: c.x - p.x,
-            moveDy: c.y - p.y,
+            moveDx: target.x - p.x,
+            moveDy: target.y - p.y,
             bodyDeg: p.orientation,
-            gapPx,
+            gapPx: Math.hypot(target.x - p.x, target.y - p.y),
             sprint,
             topMps: defenderTopSpeedMps({
               maxSpeedPx: state.defenseSystem === 'zone'
@@ -1366,6 +1379,31 @@ export function resolveFrameAt(
           }),
           accelMps2: DEFENDER_ACCEL_MPS2,
         }));
+        const goal = destinations[id];
+        const canDetour = goal && (!screenLockedDefenders.has(id) || reactingDefenders.has(id));
+        // Où seront les autres dans DETOUR_LOOKAHEAD_SEC : on passe derrière un
+        // joueur en course, pas devant lui en l'accompagnant.
+        const others = canDetour
+          ? [
+              ...attackerIds.map((o) => projectPlayer(options.prevFrame!.off[o], off[o], physicalDt)),
+              ...defenderIds.filter((o) => o !== id && prev[o]).map((o) => {
+                const v = options.prevFrame!.motionMemory?.[o]?.velocity;
+                return projectPlayer(v && { x: prev[o].x - v.x, y: prev[o].y - v.y }, prev[o], physicalDt);
+              }),
+            ]
+          : [];
+        if (canDetour && isPursuitBlocked(p, goal, others)) {
+          maxStep = stepBudget(goal, { speedPxPerSec: memory?.speedPxPerSec });
+          const free = pushOutOfMany(p, others, PLAYER_MIN_CLEARANCE_PX);
+          const v = memory?.velocity;
+          const aim = pursuitStep(free, goal, maxStep, others, v && { x: free.x - v.x, y: free.y - v.y });
+          const next = clampStep(p, aim, maxStep);
+          defenderMaxStep[id] = maxStep;
+          defPos[id].x = next.x;
+          defPos[id].y = next.y;
+          return;
+        }
+        maxStep = stepBudget(c, memory);
       }
       if (physicalDt) defenderMaxStep[id] = maxStep;
       const clampedPos = clampStep(p, c, maxStep);
@@ -1682,6 +1720,13 @@ function matchClusterToScreenObstacle(
 
 function lerpPoint(a: Point, b: Point, t: number): Point {
   return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+}
+
+/** Position d'un joueur dans DETOUR_LOOKAHEAD_SEC s'il garde son allure. */
+function projectPlayer(prev: Point | undefined, cur: Point, dtSec: number): Point {
+  if (!prev) return cur;
+  const k = DETOUR_LOOKAHEAD_SEC / dtSec;
+  return { x: cur.x + (cur.x - prev.x) * k, y: cur.y + (cur.y - prev.y) * k };
 }
 
 function resolveInterpolatedFrameCollisions(params: {

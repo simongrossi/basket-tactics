@@ -44,6 +44,7 @@ import { computeAttackerThreats } from '@/lib/logic/threats';
 import { resolveRealismFlags } from '@/lib/logic/realismProfile';
 import { getStepDurationSeconds } from '@/lib/logic/timecode';
 import { usePlaybackAnimation } from '@/hooks/usePlaybackAnimation';
+import { DEFENDER_ACCEL_MPS2, defenderSpeedCapMps, defenderTopSpeedMps, kinematicMaxStepPx } from '@/lib/logic/playback/kinematicLimits';
 import { computeAttackerOrientation, computeDefenderOrientation, defenderRunFrom, type DefenderRun } from '@/lib/logic/orientation';
 import { hasShotOutcome } from '@/lib/logic/shotTracking';
 import { pursuitStep, pursuitWaypoints, separatePursuitContacts } from '@/lib/logic/defense/pursuitContacts';
@@ -357,6 +358,8 @@ export function useCourtFrame(opts: UseCourtFrameOptions): UseCourtFrameResult {
   const pursuitSnapshotRef = useRef<DefenderPursuit['snapshot'] | null>(null);
   const pursuitSettledRef = useRef(false);
   const livePursuitBodyRef = useRef<Partial<Record<DefenderId, number>>>({});
+  /** Vitesse courante (px/s) en poursuite, profil réaliste. */
+  const livePursuitSpeedRef = useRef<Partial<Record<DefenderId, number>>>({});
   const [pursuitTick, setPursuitTick] = useState(0);
   const staticFrameRef = useRef(staticFrame);
   useLayoutEffect(() => {
@@ -373,12 +376,15 @@ export function useCourtFrame(opts: UseCourtFrameOptions): UseCourtFrameResult {
       fatigueRef.current = {} as Record<DefenderId, number>;
       pursuitSnapshotRef.current = null;
       pursuitSettledRef.current = false;
+      livePursuitBodyRef.current = {};
+      livePursuitSpeedRef.current = {};
       return;
     }
     // L'objet de poursuite change au relâchement, mais son snapshot reste
     // identique : ne jamais réinitialiser les positions dans ce cas.
     if (pursuitSnapshotRef.current !== defenderPursuit.snapshot) {
       pursuitSnapshotRef.current = defenderPursuit.snapshot;
+      livePursuitSpeedRef.current = {};
       prevLivePositionsRef.current = {} as Record<DefenderId, Point>;
       for (const [id, p] of Object.entries(defenderPursuit.snapshot)) {
         if (p) {
@@ -513,12 +519,41 @@ export function useCourtFrame(opts: UseCourtFrameOptions): UseCourtFrameResult {
           : 1.0;
 
         const effectiveMaxPxPerMs = baseMaxPxPerMs * profileMult * footworkMult * fatigueMult * gazeMult * recoveryMult;
-        if (distToTarget === 0) return;
+        if (distToTarget === 0) {
+          livePursuitSpeedRef.current[id] = 0;
+          return;
+        }
+        let maxStepPx = effectiveMaxPxPerMs * dt;
+        if (realism.physicalKinematicsEnabled) {
+          // Mêmes vitesses et accélérations qu'en lecture : le joueur glissé
+          // et le système rejoué donnent la même défense.
+          const reversing = !!previous
+            && (live.x - previous.x) * dx + (live.y - previous.y) * dy < 0;
+          maxStepPx = kinematicMaxStepPx({
+            prev: live,
+            target: t,
+            dtSec: dt / 1000,
+            memory: { speedPxPerSec: reversing ? 0 : livePursuitSpeedRef.current[id] },
+            maxSpeedMps: defenderSpeedCapMps({
+              moveDx: dx,
+              moveDy: dy,
+              bodyDeg: livePursuitBodyRef.current[id],
+              gapPx: distToTarget,
+              sprint: false,
+              topMps: defenderTopSpeedMps({
+                maxSpeedPx: cur.rules[id]?.maxSpeed ?? cur.defenseMaxSpeed,
+                multiplier: profileMult * fatigueMult * gazeMult,
+              }),
+            }),
+            accelMps2: DEFENDER_ACCEL_MPS2,
+          });
+        }
         const obstacles = Object.values(off);
         for (const other of ids) {
           if (other !== id) obstacles.push(livePositionsRef.current[other] ?? target[other]);
         }
-        const next = pursuitStep(live, t, effectiveMaxPxPerMs * dt, obstacles, previous);
+        const next = pursuitStep(live, t, maxStepPx, obstacles, previous);
+        if (dt > 0) livePursuitSpeedRef.current[id] = distance(live, next) / (dt / 1000);
         fatigueRef.current[id] = fatigueDist + distance(live, next);
         livePositionsRef.current[id] = next;
       });

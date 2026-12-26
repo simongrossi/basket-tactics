@@ -63,6 +63,14 @@ export function pursuitWaypoints(
   return guides;
 }
 
+/** Un joueur se tient-il sur les prochains pas vers `target` ? */
+export function isPursuitBlocked(from: Point, target: Point, obstacles: Point[]): boolean {
+  const gap = distance(from, target);
+  if (gap <= CLEARANCE / 2) return false;
+  const next = clampStep(from, target, Math.min(gap, LOOKAHEAD_PX));
+  return obstacles.some((other) => pointToSegmentDistance(other, from, next) < CLEARANCE - EPS);
+}
+
 /** Si le prochain appui est occupé, glisser sur la tangente la plus proche
  *  de la cible. À égalité, garder le même sens relatif pour les deux joueurs
  *  qui se croisent de face, afin qu'ils empruntent des côtés opposés. */

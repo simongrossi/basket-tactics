@@ -150,6 +150,8 @@ export function detectAberrantSpeed(
   rules: DefenderRules,
   tolerance: number = ABERRANT_SPEED_TOLERANCE,
   criticalMult: number = ABERRANT_SPEED_CRITICAL_MULT,
+  /** Cinématique physique : distance réellement couvrable sur l'étape. */
+  reachPx?: (id: DefenderId) => number,
 ): AnomalyReport[] {
   const out: AnomalyReport[] = [];
 
@@ -157,7 +159,7 @@ export function detectAberrantSpeed(
     const a = prev.defPos[id];
     const b = cur.defPos[id];
     if (!a || !b) return;
-    const indivMax = rules[id]?.maxSpeed ?? globalMaxSpeed;
+    const indivMax = reachPx?.(id) ?? rules[id]?.maxSpeed ?? globalMaxSpeed;
     if (indivMax <= 0) return;
 
     const d = dist(a, b);

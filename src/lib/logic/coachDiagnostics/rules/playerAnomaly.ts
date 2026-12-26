@@ -18,6 +18,9 @@ import {
 import type { AnomalyReport } from '../../anomaly/types';
 import { effectiveDefensePositions } from '../../engine';
 import { activeOffense } from '../../players';
+import { DEFENDER_SPRINT_MAX_MPS, defenderReachPx } from '../../playback/kinematicLimits';
+import { resolveRealismFlags } from '../../realismProfile';
+import { fullStepToSeconds } from '../../timecode';
 import type { CoachDiagnostic, CoachSeverity, Rule } from '../types';
 
 function mapSeverity(s: AnomalyReport['severity']): CoachSeverity {
@@ -66,7 +69,18 @@ export const playerAnomalyRule: Rule = (ctx) => {
         stepIdx,
       };
       reports.push(...detectTeleport(prev, cur));
-      reports.push(...detectAberrantSpeed(prev, cur, state.defenseMaxSpeed, state.rules));
+      // Profil réaliste : les réglages historiques (px par étape de 4 s) ne
+      // bornent plus rien, la référence est la distance courable en sprint.
+      const reachPx = resolveRealismFlags(state).physicalKinematicsEnabled
+        ? defenderReachPx({
+          topMps: DEFENDER_SPRINT_MAX_MPS,
+          durationSec: fullStepToSeconds(state, stepIdx) - fullStepToSeconds(state, stepIdx - 1),
+        })
+        : undefined;
+      reports.push(...detectAberrantSpeed(
+        prev, cur, state.defenseMaxSpeed, state.rules,
+        reachPx == null ? undefined : 0.1, undefined, reachPx == null ? undefined : () => reachPx,
+      ));
     }
   }
 

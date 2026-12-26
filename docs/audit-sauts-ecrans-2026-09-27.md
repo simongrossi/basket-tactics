@@ -132,7 +132,8 @@ basculement de régime entre verrou d'écran et suivi homme-à-homme.
    les premiers sous-pas du segment suivant) et entrée dans `isScreening`
    depuis la position réellement affichée, pas depuis `ann.to`.
 4. **Départ progressif des coupes à waypoints** (constat 5) — étendre le
-   remap `restToRestProgress` aux coupes avec waypoints qui partent de l'arrêt.
+   remap aux coupes avec waypoints qui partent de l'arrêt. *(Fait le 2026-12-26
+   dans `playback/attackerMotion.ts`, qui remplace `restToRestProgress`.)*
 5. **Garde-fou** — intégrer les deux mesures de frontière de l'outil
    (rupture de cible, lecture vs arrêt) dans un test bibliothèque, avec un
    seuil d'abord permissif puis resserré après le correctif 1.

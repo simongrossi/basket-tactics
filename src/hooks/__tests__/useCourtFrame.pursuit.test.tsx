@@ -255,4 +255,26 @@ describe('defender pursuit while editing positions', () => {
     expect(deltaX).toBeGreaterThan(0.64);
     expect(deltaX).toBeLessThanOrEqual(0.64 * 2.4 + 1e-6);
   });
+
+  it('réaliste : court à vitesse humaine, démarre et freine progressivement, puis arrive', () => {
+    const { result, target } = setup((state) => {
+      state.realismProfile = 'realistic';
+      state.defenseMaxSpeed = 110;
+      for (const rule of Object.values(state.rules)) rule.maxSpeed = undefined;
+    });
+    const xs = [result.current.frame.defPos.D5.x];
+    for (let tick = 0; tick < 220; tick++) {
+      act(() => vi.advanceTimersByTime(16));
+      xs.push(result.current.frame.defPos.D5.x);
+    }
+    const speeds = xs.slice(1).map((x, i) => (x - xs[i]) / 0.016 / 37);
+    expect(Math.max(...speeds)).toBeGreaterThan(4);
+    expect(Math.max(...speeds)).toBeLessThanOrEqual(5.5 + 1e-6);
+    // Départ arrêté : 6 m/s² d'accélération au plus.
+    expect(speeds[1]).toBeLessThan(0.3);
+    const gains = speeds.slice(1).map((v, i) => (v - speeds[i]) / 0.016);
+    expect(Math.max(...gains)).toBeLessThanOrEqual(6 + 1e-3);
+    expect(Math.min(...gains)).toBeGreaterThan(-12);
+    expect(xs.at(-1)).toBe(target.D5.x);
+  });
 });

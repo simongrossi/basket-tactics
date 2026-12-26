@@ -214,11 +214,15 @@ est relancé avec le garde-fou en pixels (sinon son échappée de secours fait
 sauter un joueur de plusieurs mètres, mesuré sur spain-pnr).
 
 **Lecture, attaquants** — plafond de 8 m/s seulement : retarder un attaquant
-sur son tracé désaligne la géométrie des écrans (amas insolubles). Les
-déplacements rectilignes (idle sans annotation, cut / dribble sans waypoints)
-suivent un profil trapézoïdal à 4 m/s² quand le joueur part de l'arrêt ou s'y
-arrête (`restToRestProgress`) ; vitesse continue entre deux étapes en
-mouvement.
+sur son tracé désaligne la géométrie des écrans (amas insolubles). Départ,
+arrêt et croisements entre coéquipiers sont planifiés pour toute l'étape
+(`playback/attackerMotion.ts`) ; vitesse continue entre deux étapes.
+
+**Défenseur dont la route est barrée** — il passe derrière le joueur qui le
+gêne (anticipation 0,1 s, `DETOUR_LOOKAHEAD_SEC`) au lieu d'être poussé par lui.
+
+**Glisser-déposer** — en profil réaliste, la poursuite utilise les mêmes
+vitesses et accélérations que la lecture. Le profil historique est inchangé.
 
 **Garde-fou en pixels** — `MAX_DEFENDER_JUMP_PX = MAX_ATTACKER_JUMP_PX = 9` par
 sous-pas reste le plafond absolu (continuité ≤ 18 px). Il ne mord qu'aux

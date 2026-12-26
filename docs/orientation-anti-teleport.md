@@ -21,8 +21,9 @@ le déplacement** (`defenderDragInertiaEnabled`) désactivée. Cette option ajou
 les effets des appuis, du regard et de la fatigue ; elle ne commande plus
 l'activation de la poursuite.
 
-À chaque tick, le budget de déplacement est `vitesse effective × dt`. La
-vitesse de base est le `maxSpeed` du défenseur (ou `defenseMaxSpeed`), divisé
+À chaque tick, le budget de déplacement est `vitesse effective × dt`. En profil
+réaliste, ce budget vient de `kinematicLimits.ts` (vitesse de pointe, appuis,
+accélération, freinage). Sinon, la vitesse de base est le `maxSpeed` du défenseur (ou `defenseMaxSpeed`), divisé
 par la durée de l'étape active en millisecondes, bornée à au moins 100 ms.
 Le profil de vitesse s'applique toujours : élite ×1,3, lent ×0,7, standard ×1.
 Les modulateurs optionnels et leurs conditions sont détaillés dans
@@ -80,7 +81,7 @@ Retourne `{ bodyOrientation, gazeOrientation, facing, armBallSide, armManSide }`
 
 | Cas | `gazeOrientation` / triangle | `bodyOrientation` |
 |-----|----------|-----------------------------|
-| `isCarrierDefender = true` | porteur | porteur, modulé par `vsCarrier='topside'` (+30°) / `'baseline'` (-30°) |
+| `isCarrierDefender = true` | porteur | porteur, modulé de 30° par `vsCarrier='topside'` / `'baseline'`, en miroir selon l'aile et le panier |
 | `pnrRole` ∈ {tag, stunt} | ballon prioritaire, homme en périphérie si possible | 75% côté ballon, 25% recover homme |
 | `pnrRole = x-out` | ballon prioritaire, homme en périphérie si possible | 60% côté ballon |
 | `stance = fronting` | ballon | ballon / ligne de passe |
@@ -88,6 +89,10 @@ Retourne `{ bodyOrientation, gazeOrientation, facing, armBallSide, armManSide }`
 | `stance = stunt` | ballon prioritaire, homme en périphérie si possible | 70% côté ballon |
 | `stance = behind` | ballon prioritaire, homme en périphérie si possible | homme |
 | `stance = sag` / undefined | ballon prioritaire, homme en périphérie si possible | midpoint **angulaire** homme-ballon |
+| homme et ballon opposés (≥ 155°) | inchangé | dos à son panier ; le côté d'ouverture est conservé |
+| course (`run`, 2,5 → 4 m/s) | inchangé | ouvert à 60° au plus de sa course ; un petit pas de recul ne tourne pas le dos |
+
+Un poseur d'écran arrêté fait face au défenseur qu'il bloque.
 
 Les angles sont horaires depuis le NORD (haut, y négatif). 0° = face haut, +90° = face droite.
 

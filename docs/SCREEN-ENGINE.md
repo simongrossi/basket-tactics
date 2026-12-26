@@ -739,10 +739,17 @@ de 9 px, le budget défensif du sous-pas vient de `playback/kinematicLimits.ts`
   téléporte sinon — spain-pnr, t = 2,35).
 - ✅ La vitesse mémorisée est bornée au budget propre : une poussée de contact
   ne nourrit pas la rampe (sinon emballement à ~20 m/s²).
-- ❌ Ne pas ajouter de rampe d'accélération sur les attaquants : un attaquant
-  en retard sur son tracé désaligne l'écran et rend les amas insolubles.
-  Leur départ / arrêt progressif passe par le remap temporel des déplacements
-  rectilignes (`straightProgress` → `restToRestProgress`).
+- ❌ Ne pas ralentir un attaquant image par image : en retard sur son tracé, il
+  désaligne l'écran et rend les amas insolubles. Son départ et son arrêt
+  progressifs sont planifiés pour toute l'étape (`playback/attackerMotion.ts`).
+- ✅ Route barrée (défenseur sans contact d'écran, profil réaliste) :
+  contournement par `pursuitStep` vers la **destination réelle**, relevée avant
+  la rampe P3.1. Après elle, `defPos` ne contient plus que le prochain appui et
+  un défenseur se fait emporter par le joueur qu'il rencontre.
+- ✅ Un poseur forcé au contact d'un coéquipier, loin du porteur et de son
+  défenseur, est un écran **hors ballon** : `detectScreen` renvoie `null`.
+- ❌ Ne pas mesurer la fluidité avec `resolveFrameAt` seul (sans mémoire, il
+  montre de faux sauts) : utiliser `resolveTimelineFrame`, comme l'application.
 
 **À INTERDIRE** :
 - ❌ Ne pas augmenter le seuil au-dessus de ~20 sans mesurer l'impact

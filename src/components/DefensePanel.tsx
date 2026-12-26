@@ -2,7 +2,7 @@
 
 import { InterfaceGate, useInterfaceLevel } from './interface/InterfaceLevel';
 import { PX_PER_M } from '@/lib/data/court';
-import { movementBudgetToMps, mpsToMovementBudget } from '@/lib/logic/displayUnits';
+import { defenseSpeedSlider } from '@/lib/logic/displayUnits';
 
 import { useState } from 'react';
 import type {
@@ -83,6 +83,7 @@ export function DefensePanel(props: DefensePanelProps) {
   const c = COLORS.defense;
   // Valeurs réellement appliquées (profil Réaliste + choix explicites).
   const realismFlags = resolveRealismFlags(state);
+  const speed = defenseSpeedSlider(realismFlags.physicalKinematicsEnabled);
   const isMan = state.defenseSystem === 'man';
   const defenderIds = getActiveDefenderIds(state.playerCount);
   const scriptedOn = props.scriptedDefenseEnabled !== false;
@@ -709,12 +710,12 @@ export function DefensePanel(props: DefensePanelProps) {
           />
           <Slider
             label="vit. (m/s)"
-            min={movementBudgetToMps(40)}
-            max={movementBudgetToMps(200)}
+            min={speed.min}
+            max={speed.max}
             step={0.01}
-            value={movementBudgetToMps(state.defenseMaxSpeed)}
-            onChange={(v) => { if (v !== Number(movementBudgetToMps(state.defenseMaxSpeed).toFixed(2))) props.onPatch({ defenseMaxSpeed: Math.max(40, Math.min(200, mpsToMovementBudget(v))) }); }}
-            title="Budget de déplacement ramené à une seconde (transition de référence : 4 s). Les multiplicateurs de closeout et de profil peuvent modifier la vitesse effective."
+            value={speed.toMps(state.defenseMaxSpeed)}
+            onChange={(v) => { if (v !== Number(speed.toMps(state.defenseMaxSpeed).toFixed(2))) props.onPatch({ defenseMaxSpeed: Math.max(40, Math.min(200, speed.toSetting(v))) }); }}
+            title="Profil réaliste : vitesse de pointe des défenseurs. Sinon : budget de déplacement ramené à une seconde (transition de référence : 4 s). Closeout et profil athlétique modifient la vitesse effective."
           />
           <Slider
             label="closeout ×"
@@ -1182,11 +1183,11 @@ export function DefensePanel(props: DefensePanelProps) {
         >
           <Slider
             label="vit. (m/s)"
-            min={movementBudgetToMps(40)}
-            max={movementBudgetToMps(200)}
+            min={speed.min}
+            max={speed.max}
             step={0.01}
-            value={movementBudgetToMps(state.defenseMaxSpeed)}
-            onChange={(v) => { if (v !== Number(movementBudgetToMps(state.defenseMaxSpeed).toFixed(2))) props.onPatch({ defenseMaxSpeed: Math.max(40, Math.min(200, mpsToMovementBudget(v))) }); }}
+            value={speed.toMps(state.defenseMaxSpeed)}
+            onChange={(v) => { if (v !== Number(speed.toMps(state.defenseMaxSpeed).toFixed(2))) props.onPatch({ defenseMaxSpeed: Math.max(40, Math.min(200, speed.toSetting(v))) }); }}
           />
           <Slider
             label="closeout ×"
