@@ -14,6 +14,8 @@ import { computeAttackerOrientation, type AttackerRole } from './orientation';
 import { detectOffBallScreens, detectScreen } from './screens';
 import { hasShotOutcome } from './shotTracking';
 import { DRIBBLE_THRESHOLD_PX } from '../constants/gameplay';
+import { PX_PER_M } from '../data/court';
+import { angleDiff } from './angles';
 import {
   computeDefenseTargets,
   extractDefenderPositions,
@@ -29,7 +31,7 @@ import {
  *  - `cutter` : un non-porteur dont le delta vers l'étape SUIVANTE est
  *    > DRIBBLE_THRESHOLD_PX (il s'apprête à bouger, son orientation suit la course).
  *  - `screener` : si un écran est détecté (porteur ou off-ball), le poseur
- *    s'oriente perpendiculairement à la ligne screener→défenseur ciblé.
+ *    présente son buste au défenseur ciblé.
  *  - `idle` : aucun rôle particulier → regarde le ballon.
  */
 export function computeAttackerVisuals(
@@ -101,7 +103,7 @@ export function computeAttackerVisuals(
         const dy = np.y - attackerPos.y;
         if (Math.hypot(dx, dy) > DRIBBLE_THRESHOLD_PX) {
           role = 'cutter';
-          nextPos = np;
+          nextPos = ballPos ? readyToCut(attackerPos, np, ballPos) : np;
         }
       }
     } else if (prev) {
@@ -180,6 +182,26 @@ export function computeAttackerVisuals(
   return out;
 }
 
+/** Départ et fin de course (m/s) : en dessous, le joueur reste face au jeu. */
+const RUN_START_MPS = 1.1;
+const RUN_STOP_MPS = 0.7;
+/** Encore au moins 1 m à courir : dès qu'il part, il est tourné vers sa course. */
+const RUN_AHEAD_M = 1;
+const RUN_DEPART_MPS = 0.15;
+/** À l'arrêt, un futur coupeur garde le ballon dans la portée de son regard. */
+const READY_OPEN_DEG = 75;
+
+/** Joueur à l'arrêt qui va couper : hanches vers sa course, mais jamais au
+ *  point de tourner le dos au ballon. */
+function readyToCut(from: Point, next: Point, ball: Point): Point {
+  const deg = (to: Point) => (Math.atan2(to.x - from.x, -(to.y - from.y)) * 180) / Math.PI;
+  const off = angleDiff(deg(next), deg(ball));
+  if (Math.abs(off) <= READY_OPEN_DEG || Math.hypot(ball.x - from.x, ball.y - from.y) < 1) return next;
+  const rad = ((deg(ball) + Math.sign(off) * READY_OPEN_DEG) * Math.PI) / 180;
+  const reach = Math.hypot(next.x - from.x, next.y - from.y);
+  return { x: from.x + Math.sin(rad) * reach, y: from.y - Math.cos(rad) * reach };
+}
+
 /**
  * Calcule les visuels attaquants pour une frame interpolée (lecture / scrub /
  * poursuite en direct) à partir des positions courantes `off`, des positions
@@ -203,6 +225,9 @@ export function computeInterpolatedAttackerVisuals(params: {
   offA: Record<AttackerId, Point>;
   offB: Record<AttackerId, Point>;
   prevOff?: Partial<Record<AttackerId, Point>>;
+  prevVisuals?: ComputedAttackerVisuals;
+  /** Durée réelle depuis `prevOff` (s) : distingue une course d'un ajustement. */
+  dtSec?: number;
   defPos: Record<string, Point>;
   carrier: AttackerId;
   carrierA: AttackerId;
@@ -220,6 +245,8 @@ export function computeInterpolatedAttackerVisuals(params: {
     offA,
     offB,
     prevOff,
+    prevVisuals,
+    dtSec,
     defPos,
     carrier,
     carrierA,
@@ -283,9 +310,20 @@ export function computeInterpolatedAttackerVisuals(params: {
       }
     }
 
-    const isMovingInSegment =
+    // En lecture, c'est la vitesse réelle qui dit si le joueur court. Avant de
+    // partir et une fois arrivé, il est face au jeu ; un petit replacement se
+    // fait en pas chassés. Double seuil : pas d'hésitation autour de la limite.
+    const prevVis = prevVisuals?.[id];
+    const wasRunning = !!(prevVis?.isCutting || prevVis?.isActivelyDribbling);
+    const speedMps = prevFramePos && dtSec && dtSec > 0 ? frameDist / dtSec / PX_PER_M : undefined;
+    const runs = speedMps === undefined
+      ? undefined
+      : speedMps > (Math.hypot(endPos.x - attackerPos.x, endPos.y - attackerPos.y) > RUN_AHEAD_M * PX_PER_M
+        ? RUN_DEPART_MPS
+        : wasRunning ? RUN_STOP_MPS : RUN_START_MPS);
+    const isMovingInSegment = runs ?? (
       (segDist > DRIBBLE_THRESHOLD_PX && localT > 0.001 && localT < 0.98) ||
-      frameDist > 0.5;
+      frameDist > 0.5);
 
     let role: AttackerRole = 'idle';
     let receiverPos: Point | undefined;
@@ -308,19 +346,19 @@ export function computeInterpolatedAttackerVisuals(params: {
             x: attackerPos.x - (moveTargetPos.x - attackerPos.x),
             y: attackerPos.y - (moveTargetPos.y - attackerPos.y),
           };
-        } else if (hasDribbleAnn && segDist > DRIBBLE_THRESHOLD_PX) {
+        } else if (runs === undefined && hasDribbleAnn && segDist > DRIBBLE_THRESHOLD_PX) {
           effectivePrevPos = startPos;
         }
       }
     } else if (stepA && carrierA === id && hasShotOutcome(stepA)) {
       role = 'post-shot-recovery';
-    } else if ((attackerIsScreening[id] || (screen && screen.screener === id)) && screen && defPos[screen.carrierDef]) {
+    } else if (screen && screen.screener === id && (attackerIsScreening[id] || !runs) && defPos[screen.carrierDef]) {
       role = 'screener';
       screenTargetDefPos = defPos[screen.carrierDef];
-    } else if (offBallScreenTargets.has(id)) {
+    } else if (offBallScreenTargets.has(id) && (attackerIsScreening[id] || !runs)) {
       role = 'screener';
       screenTargetDefPos = offBallScreenTargets.get(id)!;
-    } else if (moveTargetPos && (segDist > DRIBBLE_THRESHOLD_PX || frameDist > 0.5)) {
+    } else if (moveTargetPos && (runs ?? (segDist > DRIBBLE_THRESHOLD_PX || frameDist > 0.5))) {
       role = 'cutter';
       nextPos = moveTargetPos;
     } else if (carrierA === id && carrier !== id) {
@@ -338,7 +376,8 @@ export function computeInterpolatedAttackerVisuals(params: {
       nextPos,
       screenTargetDefPos,
       prevPos: effectivePrevPos,
-      manualBody: manualOverride?.body,
+      // Écran posé : le buste reste où il est, seule la tête suit la défense.
+      manualBody: manualOverride?.body ?? (role === 'screener' ? prevVis?.screenBody : undefined),
       manualGaze: manualOverride?.gaze,
     });
 
@@ -354,6 +393,7 @@ export function computeInterpolatedAttackerVisuals(params: {
       isPostShotRecovery: role === 'post-shot-recovery',
       isPassing: role === 'passer',
       isCutting: role === 'cutter',
+      screenBody: role === 'screener' ? r.bodyOrientation : undefined,
     };
   });
 

@@ -99,6 +99,12 @@ describe('detectScreen — forcedScreener', () => {
     expect(screen!.carrierDef).toBe('D1');
   });
 
+  it("un poseur forcé au contact d'un coéquipier loin du ballon n'est pas un écran porteur", () => {
+    const off = { ...carrierAt({ x: 460, y: 380 }), O2: { x: 150, y: 390 }, O3: { x: 225, y: 365 } };
+    const def = { ...defAt({ x: 445, y: 350 }), D2: { x: 230, y: 340 }, D3: { x: 260, y: 335 } };
+    expect(detectScreen(off, 'O1', baseMatchups, def, 35, 'O3')).toBeNull();
+  });
+
   it("ignore le forcedScreener s'il pointe sur le porteur lui-même", () => {
     const off = carrierAt({ x: 300, y: 470 });
     const def = defAt({ x: 300, y: 380 });

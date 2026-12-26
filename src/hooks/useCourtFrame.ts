@@ -44,10 +44,13 @@ import { computeAttackerThreats } from '@/lib/logic/threats';
 import { resolveRealismFlags } from '@/lib/logic/realismProfile';
 import { getStepDurationSeconds } from '@/lib/logic/timecode';
 import { usePlaybackAnimation } from '@/hooks/usePlaybackAnimation';
-import { computeAttackerOrientation, computeDefenderOrientation } from '@/lib/logic/orientation';
+import { computeAttackerOrientation, computeDefenderOrientation, defenderRunFrom, type DefenderRun } from '@/lib/logic/orientation';
 import { hasShotOutcome } from '@/lib/logic/shotTracking';
 import { pursuitStep, pursuitWaypoints, separatePursuitContacts } from '@/lib/logic/defense/pursuitContacts';
 import { distance } from '@/lib/logic/geometry';
+
+/** Reste à courir (px) équivalant à 1 m/s : ouverture dès 25 px, pleine à 40 px. */
+const PURSUIT_RUN_GAP_PX_PER_MPS = 10;
 
 export interface DisplayedCourtFrame {
   state: AppState;
@@ -353,6 +356,7 @@ export function useCourtFrame(opts: UseCourtFrameOptions): UseCourtFrameResult {
   const fatigueRef = useRef<Record<DefenderId, number>>({} as Record<DefenderId, number>);
   const pursuitSnapshotRef = useRef<DefenderPursuit['snapshot'] | null>(null);
   const pursuitSettledRef = useRef(false);
+  const livePursuitBodyRef = useRef<Partial<Record<DefenderId, number>>>({});
   const [pursuitTick, setPursuitTick] = useState(0);
   const staticFrameRef = useRef(staticFrame);
   useLayoutEffect(() => {
@@ -567,63 +571,20 @@ export function useCourtFrame(opts: UseCourtFrameOptions): UseCourtFrameResult {
       ...(newPursuit ? defenderPursuit.snapshot : livePositionsRef.current),
     });
     const blended: ComputedDefense = { ...staticFrame.defPos };
-    const prevDefForOrient: Record<string, Point> = {};
+    const runs: Partial<Record<DefenderId, DefenderRun>> = {};
     (Object.keys(blended) as DefenderId[]).forEach((id) => {
       const live = positions[id];
       if (!live) return;
       const targetSlot = staticFrame.defPos[id];
-      const prevLive = prevLivePositionsRef.current[id];
-      const distToTarget = targetSlot ? Math.hypot(targetSlot.x - live.x, targetSlot.y - live.y) : 0;
-      if (distToTarget > 3 && targetSlot) {
-        prevDefForOrient[id] = {
-          x: live.x - (targetSlot.x - live.x),
-          y: live.y - (targetSlot.y - live.y),
-        };
-      } else if (prevLive) {
-        prevDefForOrient[id] = prevLive;
+      // Encore loin de sa place : il court. Même règle d'ouverture du buste
+      // qu'en lecture, pilotée ici par la distance qui reste à couvrir.
+      if (targetSlot) {
+        const gap = Math.hypot(targetSlot.x - live.x, targetSlot.y - live.y);
+        runs[id] = defenderRunFrom(live, targetSlot, gap / PURSUIT_RUN_GAP_PX_PER_MPS);
       }
       blended[id] = { ...blended[id], x: live.x, y: live.y };
     });
-    recomputeDefenseFrameOrientations(state, staticFrame.off, staticFrame.carrier, blended, prevDefForOrient);
-    // Si un défenseur est en pleine course de rattrapage (distToTarget > 25 px)
-    // et que sa stance statique lui ferait tourner le dos à sa course (> 85°),
-    // on ouvre ses épaules dans le sens de sa course tout en gardant un oeil sur le jeu.
-    const hoop = getDefenseHoop(state);
-    const ballPos = staticFrame.off[staticFrame.carrier];
-    (Object.keys(blended) as DefenderId[]).forEach((id) => {
-      const slot = blended[id];
-      const targetSlot = staticFrame.defPos[id];
-      const rule = state.rules[id];
-      if (!slot || !targetSlot || rule?.bodyOrientation != null) return;
-      const dx = targetSlot.x - slot.x;
-      const dy = targetSlot.y - slot.y;
-      const distToTarget = Math.hypot(dx, dy);
-      if (distToTarget > 25) {
-        const moveAngle = (Math.atan2(dx, -dy) * 180) / Math.PI;
-        const diff = ((slot.orientation - moveAngle) % 360 + 540) % 360 - 180;
-        if (Math.abs(diff) > 85) {
-          const sideSign = diff >= 0 ? 1 : -1;
-          const runBody = ((moveAngle + sideSign * 45) % 360 + 360) % 360;
-          const recomputed = computeDefenderOrientation({
-            defenderPos: { x: slot.x, y: slot.y },
-            manPos: staticFrame.off[slot.matchedTo] ?? { x: targetSlot.x, y: targetSlot.y },
-            ballPos: ballPos ?? { x: slot.x, y: slot.y },
-            isCarrierDefender: slot.isCarrierDefender,
-            stance: rule?.offBallStance,
-            vsCarrier: rule?.vsCarrier,
-            pnrRole: slot.pnrRole,
-            manualBody: runBody,
-            gazeLock: rule?.gazeLock,
-            hoop,
-          });
-          slot.orientation = recomputed.bodyOrientation;
-          slot.gazeOrientation = recomputed.gazeOrientation;
-          slot.facing = recomputed.facing;
-          slot.armBallSide = recomputed.armBallSide;
-          slot.armManSide = recomputed.armManSide;
-        }
-      }
-    });
+    recomputeDefenseFrameOrientations(state, staticFrame.off, staticFrame.carrier, blended, runs, newPursuit ? undefined : livePursuitBodyRef.current);
 
     // Orientation en direct des attaquants déplacés manuellement à la souris :
     // pendant le drag actif, l'attaquant s'oriente dans le sens de sa course
@@ -686,7 +647,11 @@ export function useCourtFrame(opts: UseCourtFrameOptions): UseCourtFrameResult {
   // Le tick doit repartir de la position affichée, même si deux déplacements
   // du porteur ont déclenché des rendus avant la prochaine animation.
   useLayoutEffect(() => {
-    if (pursuitFrame) livePositionsRef.current = extractDefPositions(pursuitFrame.defPos);
+    if (!pursuitFrame) return;
+    livePositionsRef.current = extractDefPositions(pursuitFrame.defPos);
+    for (const [id, slot] of Object.entries(pursuitFrame.defPos)) {
+      livePursuitBodyRef.current[id as DefenderId] = slot.orientation;
+    }
   }, [pursuitFrame]);
 
   // B4 — Frame "match live" construite depuis `MatchState`. Priorité

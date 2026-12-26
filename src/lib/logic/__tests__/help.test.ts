@@ -387,3 +387,33 @@ describe('computeHelpTarget — help-side split line (P1.1, opt-in)', () => {
     expect(r.kind).not.toBe('helpside-splitline');
   });
 });
+
+describe('computeHelpTarget — aide entre son homme et le panier (keepGoalSide)', () => {
+  // Homme bas côté faible, ballon haut : l'aide legacy montait à hauteur du ballon.
+  const carrier = { x: 460, y: 430 };
+  const att = { x: 200, y: 240 };
+  const manPos = { x: 217, y: 211 };
+  const dist = (p: { x: number; y: number }, h: { x: number; y: number }) => Math.hypot(p.x - h.x, p.y - h.y);
+
+  for (const helpSideStance of [false, true]) {
+    it(`reste à la profondeur du marquage et se décale vers le ballon (split line ${helpSideStance})`, () => {
+      const run = (keepGoalSide: boolean) => computeHelpTarget(
+        manPos, ruleSag(80), noTriggers, carrier, att, 1, undefined, HOOP, 0.45, 1, { helpSideStance, keepGoalSide },
+      ).target;
+      expect(dist(run(false), HOOP)).toBeGreaterThan(dist(manPos, HOOP));
+      expect(dist(run(true), HOOP)).toBeLessThanOrEqual(dist(manPos, HOOP) + 1e-6);
+      expect(run(true).x).toBeGreaterThan(manPos.x);
+    });
+  }
+
+  it('est symétrique sur le panier opposé', () => {
+    const flip = (p: { x: number; y: number }) => ({ x: p.x, y: 1080 - p.y });
+    const opts = { keepGoalSide: true };
+    const top = computeHelpTarget(manPos, ruleSag(80), noTriggers, carrier, att, 1, undefined, HOOP, 0.45, 1, opts).target;
+    const low = computeHelpTarget(
+      flip(manPos), ruleSag(80), noTriggers, flip(carrier), flip(att), 1, undefined, flip(HOOP), 0.45, 1, opts,
+    ).target;
+    expect(low.x).toBeCloseTo(top.x, 6);
+    expect(low.y).toBeCloseTo(1080 - top.y, 6);
+  });
+});

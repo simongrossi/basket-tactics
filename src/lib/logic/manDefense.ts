@@ -5,7 +5,7 @@ import {
   STEERING_MAN_SLOWING_RADIUS_PX,
 } from '../data/physics';
 import { clamp, distance } from './geometry';
-import { binarySide } from './courtSides';
+import { lateralForceSign } from './courtSides';
 import { arrive, type SteeringForce } from './steeringEngine';
 
 /** Décalage latéral en x à appliquer à la position cible du défenseur selon
@@ -93,7 +93,7 @@ export function carrierDefenderTarget(
   // selon le côté du porteur (+ vers le centre du terrain en haut/bas)
   const perpX = -dy / dist;
   const perpY = dx / dist;
-  const sideSign = binarySide(att.x, hoop.x);
+  const sideSign = lateralForceSign(att, hoop);
   // (perpX, perpY) pointe vers la GAUCHE du porteur face au panier.
   const handSign = strongHand === 'right' ? -1 : 1;
   return {

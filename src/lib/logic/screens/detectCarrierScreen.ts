@@ -34,6 +34,22 @@ import { hasScreenIntent } from './helpers';
  * les attaquants non-porteurs : celui qui minimise (dist au défenseur du
  * porteur) + 0.5 * (dist au porteur).
  */
+/** ~3,8 m : portée du duel dans lequel un poseur désigné intervient. */
+const FORCED_SCREEN_REACH_PX = 140;
+
+function isOffBallScreener(
+  screener: AttackerId,
+  off: AttackerPositions,
+  ballCarrier: AttackerId,
+  carrierDefPos: Point | undefined,
+): boolean {
+  const pos = off[screener];
+  const near = (p: Point | undefined) => !!p && distance(pos, p) <= FORCED_SCREEN_REACH_PX;
+  if (near(off[ballCarrier]) || near(carrierDefPos)) return false;
+  return (Object.entries(off) as [AttackerId, Point][])
+    .some(([id, p]) => id !== screener && id !== ballCarrier && near(p));
+}
+
 export function detectScreen(
   off: AttackerPositions,
   ballCarrier: AttackerId,
@@ -56,9 +72,13 @@ export function detectScreen(
   });
   if (!carrierDef) return null;
 
-  // Override utilisateur : l'attaquant désigné est le poseur, on saute
-  // les checks de proximité (l'utilisateur a tranché).
-  if (forcedScreener && forcedScreener !== ballCarrier && off[forcedScreener]) {
+  // Override utilisateur : l'attaquant désigné est le poseur, on saute les
+  // checks de proximité (l'utilisateur a tranché). Seule exception : il est
+  // hors du duel du porteur ET au contact d'un coéquipier, donc il joue un
+  // écran hors ballon. Le lire comme un écran sur le porteur faisait quitter
+  // le ballon à son défenseur, attiré à près de 4 m.
+  if (forcedScreener && forcedScreener !== ballCarrier && off[forcedScreener]
+    && !isOffBallScreener(forcedScreener, off, ballCarrier, defenderPositions[carrierDef])) {
     let screenerDef: DefenderId | null = null;
     (Object.entries(matchups) as [DefenderId, AttackerId][]).forEach(([d, o]) => {
       if (o === forcedScreener) screenerDef = d;

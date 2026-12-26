@@ -148,6 +148,7 @@ export function applyBaseTargetsLayer(
             helpSideStance: state.helpSideStanceEnabled,
             earlyDriveShrink,
             denyReversal: state.denyReversalEnabled,
+            keepGoalSide: state.realismProfile === 'realistic',
           },
         );
         target = helpRes.forces.length > 0
@@ -206,7 +207,6 @@ export function applyBaseTargetsLayer(
       bodyMode: rule.bodyOrientationMode,
       gazeLock: rule.gazeLock,
       hoop,
-      prevPos: defenderRef,
     });
 
     const screenPhase = screen && effectiveScreenRule !== 'switch' && dId === screen.carrierDef

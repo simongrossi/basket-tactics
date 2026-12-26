@@ -67,3 +67,14 @@ export function isWeakSide(side: CourtSide, ballSideValue: CourtSide): boolean {
 export function isStrongSide(side: CourtSide, ballSideValue: CourtSide): boolean {
   return side !== 0 && ballSideValue !== 0 && side === ballSideValue;
 }
+
+/**
+ * Sens du décalage perpendiculaire `(-dy, dx)` (axe panier → porteur) qui place
+ * le défenseur du côté du milieu. Inversé d'une aile à l'autre, et d'un panier
+ * à l'autre.
+ */
+export function lateralForceSign(carrier: Point, hoop: Point): -1 | 1 {
+  const side = binarySide(carrier.x, hoop.x);
+  const attacksTop = hoop.y <= HOOP.y;
+  return (attacksTop ? side : -side) as -1 | 1;
+}

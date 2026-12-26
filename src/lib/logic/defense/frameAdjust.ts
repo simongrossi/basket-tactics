@@ -25,7 +25,7 @@ import type {
   Point,
 } from '../../types';
 import { carrierDefenderTarget, manTarget, offBallStanceTarget } from '../manDefense';
-import { computeDefenderOrientation } from '../orientation';
+import { computeDefenderOrientation, type DefenderRun } from '../orientation';
 import { getActiveDefenderIds } from '../players';
 import { getDefenseHoop } from '../engine';
 import { chaserAttPos, junkChasers } from './junkLayer';
@@ -166,7 +166,9 @@ export function recomputeDefenseFrameOrientations(
   offAtStep: AttackerPositions,
   ballCarrier: AttackerId,
   defPos: ComputedDefense,
-  prevPositions?: Record<string, Point>
+  /** Courses en cours (lecture, glisser). Absent : joueurs en place. */
+  runs?: Partial<Record<DefenderId, DefenderRun>>,
+  prevBodies?: Partial<Record<DefenderId, number>>
 ): ComputedDefense {
   const ballPos = offAtStep[ballCarrier];
   const hoop = getDefenseHoop(state);
@@ -188,8 +190,10 @@ export function recomputeDefenseFrameOrientations(
       bodyMode: rule.bodyOrientationMode,
       gazeLock: rule.gazeLock,
       hoop,
-      prevPos: prevPositions?.[dId],
+      run: runs?.[dId],
+      prevBody: prevBodies?.[dId],
     });
+    slot.run = runs?.[dId];
     slot.orientation = recomputed.bodyOrientation;
     slot.gazeOrientation = recomputed.gazeOrientation;
     slot.facing = recomputed.facing;

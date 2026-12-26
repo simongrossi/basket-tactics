@@ -102,6 +102,19 @@ export interface HelpOptions {
    *  francs) quand le ballon est sur une aile, pour contester la passe de
    *  renversement (state.denyReversalEnabled). */
   denyReversal?: boolean;
+  /** Placement réaliste : une aide passive ne laisse jamais son homme entre
+   *  elle et le panier. */
+  keepGoalSide?: boolean;
+}
+
+/** Ramène une place d'aide à la profondeur du marquage si elle est plus loin
+ *  du panier : l'aide se décale vers le ballon, elle ne monte pas à sa hauteur. */
+function goalSide(target: Point, manPos: Point, hoop: Point): Point {
+  const limit = distance(manPos, hoop);
+  const d = distance(target, hoop);
+  if (d <= limit || d < 1) return target;
+  const k = limit / d;
+  return { x: hoop.x + (target.x - hoop.x) * k, y: hoop.y + (target.y - hoop.y) * k };
 }
 
 /** Le « nail » : milieu de la ligne des lancers francs, point d'ancrage du
@@ -156,11 +169,12 @@ export function computeHelpTarget(
         (rule.helpPct / 100) * HELP_SIDE_SPLIT_LINE_PULL * leaveMultiplier
           + (opts?.earlyDriveShrink ?? 0) * EARLY_DRIVE_SHRINK_BOOST
       );
+      const target = {
+        x: manPos.x + (aim.x - manPos.x) * pull,
+        y: manPos.y + (aim.y - manPos.y) * pull,
+      };
       return {
-        target: {
-          x: manPos.x + (aim.x - manPos.x) * pull,
-          y: manPos.y + (aim.y - manPos.y) * pull,
-        },
+        target: opts.keepGoalSide ? goalSide(target, manPos, hoop) : target,
         helpFactor: pull,
         aim,
         priority: rule.priority,
@@ -177,15 +191,19 @@ export function computeHelpTarget(
           + (opts?.earlyDriveShrink ?? 0) * EARLY_DRIVE_SHRINK_BOOST
       );
       const sign = hoop.y > 540 ? -1 : 1; // sens panier→milieu (sag pousse vers le milieu)
+      const paintY = (manPos.y + hoop.y) / 2 + 20 * sign;
+      const ballLineY = carrierPos.y - 30 * sign;
       const aim = {
         x: (manPos.x + hoop.x) / 2 + (carrierPos.x - hoop.x) * 0.2,
-        y: Math.max((manPos.y + hoop.y) / 2 + 20 * sign, carrierPos.y - 30 * sign),
+        // Le plus loin du panier des deux ; sens inversé sur l'autre panier.
+        y: opts?.keepGoalSide && sign < 0 ? Math.min(paintY, ballLineY) : Math.max(paintY, ballLineY),
+      };
+      const target = {
+        x: manPos.x + (aim.x - manPos.x) * sagFactor,
+        y: manPos.y + (aim.y - manPos.y) * sagFactor,
       };
       return {
-        target: {
-          x: manPos.x + (aim.x - manPos.x) * sagFactor,
-          y: manPos.y + (aim.y - manPos.y) * sagFactor,
-        },
+        target: opts?.keepGoalSide ? goalSide(target, manPos, hoop) : target,
         helpFactor: sagFactor,
         aim,
         priority: rule.priority,

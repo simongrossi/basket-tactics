@@ -64,7 +64,7 @@ import { maybeFlipCutPath } from '../cutSideFlip';
 import { routeSpeedModulation } from '../velocityProfile';
 import { OFFENSIVE_TIER_MULTIPLIER } from '../../data/physics';
 import { lerpAngleDeg } from '../angles';
-import { limitPlayerTurn } from '../orientation';
+import { defenderRunFrom, limitPlayerTurn, type DefenderRun } from '../orientation';
 import { buildStep0DetectionPositions } from '../step0Detection';
 import { closeoutEasing } from '../closeoutEasing';
 import { blitzReleaseEasing } from '../blitzReleaseEasing';
@@ -1396,7 +1396,19 @@ export function resolveFrameAt(
   const nextMotionMemory = options.prevFrame
     ? buildDefenderMotionMemory(defPos, options.prevFrame, defenderIds, motionResult?.stats, motionDtSec, defenderTargets, defenderMaxStep)
     : undefined;
-  recomputeDefenseFrameOrientations(state, off, carrier, defPos, defA);
+  const runs: Partial<Record<DefenderId, DefenderRun>> = {};
+  const prevBodies: Partial<Record<DefenderId, number>> = {};
+  if (options.prevFrame && motionDtSec && motionDtSec > 0) {
+    defenderIds.forEach((id) => {
+      const prev = options.prevFrame!.defPos[id];
+      const cur = defPos[id];
+      if (!prev || !cur) return;
+      const speed = Math.hypot(cur.x - prev.x, cur.y - prev.y) / motionDtSec / PX_PER_M;
+      runs[id] = defenderRunFrom(prev, cur, speed, { run: prev.run, dtSec: motionDtSec });
+      prevBodies[id] = prev.orientation;
+    });
+  }
+  recomputeDefenseFrameOrientations(state, off, carrier, defPos, runs, prevBodies);
 
   // Turn-rate limiter : si options.prevFrame existe (lecture playback continue),
   // on bride la vitesse angulaire max du buste et du regard pour éviter les flips
@@ -1467,6 +1479,8 @@ export function resolveFrameAt(
     offA,
     offB,
     prevOff: options.prevFrame?.off,
+    prevVisuals: options.prevFrame?.attVisuals,
+    dtSec: motionDtSec,
     defPos: plainDefPositions(defPos),
     carrier,
     carrierA,

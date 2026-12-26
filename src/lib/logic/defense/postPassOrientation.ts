@@ -37,6 +37,7 @@ export function applyPostPassOrientationLayer(
       manualBody: rule.bodyOrientation,
       bodyMode: rule.bodyOrientationMode,
       gazeLock: rule.gazeLock,
+      hoop: ctx.hoop,
     });
     slot.orientation = recomputed.bodyOrientation;
     slot.gazeOrientation = recomputed.gazeOrientation;

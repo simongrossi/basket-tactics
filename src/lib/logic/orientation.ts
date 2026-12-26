@@ -2,6 +2,8 @@ import type { Point, OffBallStance, CarrierBehavior, BodyOrientationMode } from 
 import { clampGazeToFrontal, resolveDefenderGaze } from './vision';
 import { angleDiff, lerpAngleDeg as lerpAngleDegShared, normalizeAngle, rotateTowardsAngle } from './angles';
 import { DRIBBLE_THRESHOLD_PX } from '../constants/gameplay';
+import { HOOP } from '../data/court';
+import { lateralForceSign } from './courtSides';
 
 // =============================================================================
 // INVARIANTS ANATOMIQUES — INVIOLABLES
@@ -101,14 +103,72 @@ export interface DefenderOrientationInput {
   gazeLock?: 'opponent' | 'ball-carrier' | 'both';
   /** Delta legacy du curseur orientation (±45°), ajouté au body auto. */
   manualDelta?: number;
-  /** Panier de référence défensif (pour détecter le repli). */
+  /** Panier défendu : côté du terrain, et choix du côté où s'ouvrir. */
   hoop?: Point;
-  /** Position précédente du défenseur (pour calculer le vecteur de repli). */
-  prevPos?: Point;
+  /** Course en cours. Absent sur une image à l'arrêt : le joueur est en place. */
+  run?: DefenderRun;
+  /** Buste affiché juste avant : départage deux ouvertures équivalentes. */
+  prevBody?: number;
+}
+
+export interface DefenderRun {
+  /** Direction de la course (degrés, horaire depuis le haut du terrain). */
+  angleDeg: number;
+  /** 0 = pas chassé ou appuis ; 1 = sprint, hanches ouvertes. */
+  weight: number;
+}
+
+/** Sous 2,5 m/s un défenseur glisse ou recule ; au-delà de 4 m/s il court. */
+const RUN_START_MPS = 2.5;
+const RUN_FULL_MPS = 4;
+/** En course, les épaules restent ouvertes vers le jeu jusqu'à cet angle. */
+const RUN_OPEN_DEG = 60;
+
+/** Ouvrir ou refermer complètement les hanches prend un tiers de seconde. */
+const RUN_BLEND_PER_SEC = 3;
+/** Vitesse de changement de cap du buste en course (°/s). */
+const RUN_HEADING_DEG_PER_SEC = 360;
+
+/** Course d'un joueur entre deux instants, pour l'orientation du buste. Avec
+ *  la course précédente, une bousculade de quelques images ne fait pas
+ *  pivoter le joueur puis revenir. */
+export function defenderRunFrom(
+  from: Point, to: Point, speedMps: number, memory?: { run?: DefenderRun; dtSec: number },
+): DefenderRun | undefined {
+  const x = Math.max(0, Math.min(1, (speedMps - RUN_START_MPS) / (RUN_FULL_MPS - RUN_START_MPS)));
+  let weight = x * x * (3 - 2 * x);
+  const last = memory?.run;
+  if (memory) {
+    const step = RUN_BLEND_PER_SEC * memory.dtSec;
+    weight = Math.max((last?.weight ?? 0) - step, Math.min((last?.weight ?? 0) + step, weight));
+  }
+  if (weight <= 0) return undefined;
+  if (x === 0) return last && { angleDeg: last.angleDeg, weight };
+  const heading = angleFromNorth(from, to);
+  return {
+    angleDeg: last && memory
+      ? rotateTowardsAngle(last.angleDeg, heading, RUN_HEADING_DEG_PER_SEC * memory.dtSec)
+      : heading,
+    weight,
+  };
+}
+
+/** Personne ne sprinte à reculons : plus la course est rapide, plus le buste
+ *  se tourne vers elle, sans jamais perdre le côté du jeu. */
+function turnToRun(body: number, run: DefenderRun, prevBody?: number): number {
+  let off = angleDiff(body, run.angleDeg);
+  // Course presque opposée au buste : les deux côtés se valent, on garde
+  // celui déjà pris au lieu d'osciller.
+  if (Math.abs(off) > 120 && prevBody != null) {
+    const side = Math.sign(angleDiff(prevBody, run.angleDeg));
+    if (side !== 0 && side !== Math.sign(off)) off += side * 360;
+  }
+  const open = Math.max(-RUN_OPEN_DEG, Math.min(RUN_OPEN_DEG, off));
+  return body + (open - off) * run.weight;
 }
 
 export function computeDefenderOrientation(input: DefenderOrientationInput): OrientationResult {
-  const { defenderPos, manPos, ballPos, isCarrierDefender, stance, vsCarrier, pnrRole, manualBody, bodyMode, gazeLock, manualDelta, hoop, prevPos } = input;
+  const { defenderPos, manPos, ballPos, isCarrierDefender, stance, vsCarrier, pnrRole, manualBody, bodyMode, gazeLock, manualDelta, hoop, run, prevBody } = input;
 
   // ---------------------------------------------------------------------------
   // 1. Cibles des bras — par rôle/stance
@@ -164,13 +224,15 @@ export function computeDefenderOrientation(input: DefenderOrientationInput): Ori
     pnrRole,
     bodyMode,
     hoop,
-    prevPos,
+    prevBody,
   });
 
-  // Modulation `vsCarrier` legacy pour on-ball (force baseline / topside).
-  if (isCarrierDefender) {
-    if (vsCarrier === 'topside') bodyAuto += 30;
-    else if (vsCarrier === 'baseline') bodyAuto -= 30;
+  // Orienter le porteur : le défenseur ferme un côté et ouvre ses hanches vers
+  // l'autre. Le sens est donc inverse sur les deux ailes, comme son décalage
+  // (cf. `carrierDefenderTarget`).
+  if (isCarrierDefender && (vsCarrier === 'topside' || vsCarrier === 'baseline')) {
+    const side = lateralForceSign(manPos, hoop ?? HOOP);
+    bodyAuto += (vsCarrier === 'topside' ? -30 : 30) * side;
   }
 
   // Override manuel (corps absolu) ou delta legacy (±45°).
@@ -178,7 +240,10 @@ export function computeDefenderOrientation(input: DefenderOrientationInput): Ori
   if (typeof manualBody === 'number') {
     bodyOrientation = normalizeAngle(manualBody);
   } else {
-    bodyOrientation = normalizeAngle(bodyAuto + clampDelta(manualDelta));
+    const placed = bodyAuto + clampDelta(manualDelta);
+    // Une consigne explicite de corps prime sur la course.
+    const free = !bodyMode || bodyMode === 'auto';
+    bodyOrientation = normalizeAngle(run && free ? turnToRun(placed, run, prevBody) : placed);
   }
 
   // ---------------------------------------------------------------------------
@@ -259,9 +324,7 @@ export function computeAttackerOrientation(input: AttackerOrientationInput): Ori
     armBallSide = nextPos;
     armManSide = nextPos;
   } else if (role === 'screener' && screenTargetDefPos) {
-    // Poseur d'écran : bras parallèles au corps (ligne d'épaule perpendiculaire
-    // à la trajectoire du défenseur ciblé). Les 2 cibles sont aux extrémités
-    // de cette ligne d'épaule, calculées plus bas avec body perpendiculaire.
+    // Poseur d'écran : bras ramenés devant le buste, vers le défenseur bloqué.
     armBallSide = screenTargetDefPos;
     armManSide = screenTargetDefPos;
   } else if (role === 'shooter' || role === 'post-shot-recovery') {
@@ -286,8 +349,9 @@ export function computeAttackerOrientation(input: AttackerOrientationInput): Ori
   } else if (role === 'cutter' && nextPos) {
     bodyAuto = angleFromNorth(attackerPos, nextPos);
   } else if (role === 'screener' && screenTargetDefPos) {
-    // Corps perpendiculaire à la trajectoire du défenseur ciblé.
-    bodyAuto = angleFromNorth(attackerPos, screenTargetDefPos) + 90;
+    // Buste face au défenseur bloqué, épaules en travers de sa course. Un
+    // poseur de profil n'offre que son épaule et ne bloque rien.
+    bodyAuto = angleFromNorth(attackerPos, screenTargetDefPos);
   } else if (role === 'shooter' || role === 'post-shot-recovery') {
     bodyAuto = angleFromNorth(attackerPos, hoop);
   } else {
@@ -387,9 +451,9 @@ function computeDefenderBodyOrientation(input: {
   pnrRole?: 'tag' | 'x-out' | 'stunt';
   bodyMode?: BodyOrientationMode;
   hoop?: Point;
-  prevPos?: Point;
+  prevBody?: number;
 }): number {
-  const { defenderPos, manPos, ballPos, isCarrierDefender, stance, pnrRole, bodyMode, hoop, prevPos } = input;
+  const { defenderPos, manPos, ballPos, isCarrierDefender, stance, pnrRole, bodyMode, hoop, prevBody } = input;
   const manAngle = angleFromNorth(defenderPos, manPos);
   const ballAngle = angleFromNorth(defenderPos, ballPos);
 
@@ -427,21 +491,23 @@ function computeDefenderBodyOrientation(input: {
     }
   }
 
-  // Transition defense repli : si le défenseur court vers son panier
-  // et que la balle est plus haute, on oriente le corps en biais à 45°
-  // pour garder un oeil sur le ballon (open stance).
-  if (!isCarrierDefender && hoop && prevPos) {
-    const distToHoop = Math.hypot(defenderPos.x - hoop.x, defenderPos.y - hoop.y);
-    const prevDistToHoop = Math.hypot(prevPos.x - hoop.x, prevPos.y - hoop.y);
-    const distBallToHoop = Math.hypot(ballPos.x - hoop.x, ballPos.y - hoop.y);
-    if (distToHoop < prevDistToHoop - 2 && distBallToHoop > distToHoop + 40) {
-      const hoopAngle = angleFromNorth(defenderPos, hoop);
-      const ballAngle = angleFromNorth(defenderPos, ballPos);
-      const diff = angleDiff(ballAngle, hoopAngle);
-      const sideSign = diff >= 0 ? 1 : -1;
-      return normalizeAngle(hoopAngle + sideSign * 45);
+  // Homme et ballon presque opposés : les deux façons de s'ouvrir se valent
+  // pour la vision, mais un défenseur garde le dos à son panier.
+  const open = (weightBall: number): number => {
+    const arc = angleDiff(ballAngle, manAngle);
+    const body = manAngle + arc * weightBall;
+    const other = manAngle + (arc - Math.sign(arc) * 360) * weightBall;
+    if (prevBody != null) {
+      // En mouvement, rester ouvert du même côté tant que les deux se valent.
+      return normalizeAngle(Math.abs(arc) > KEEP_SIDE_ARC_DEG &&
+        Math.abs(angleDiff(other, prevBody)) < Math.abs(angleDiff(body, prevBody)) ? other : body);
     }
-  }
+    if (hoop && Math.abs(arc) > OPPOSITE_ARC_DEG &&
+        Math.abs(angleDiff(body, angleFromNorth(defenderPos, hoop))) < 90) {
+      return normalizeAngle(other);
+    }
+    return normalizeAngle(body);
+  };
 
   let stanceBody: number;
   if (isCarrierDefender) {
@@ -449,11 +515,11 @@ function computeDefenderBodyOrientation(input: {
   } else if (pnrRole === 'tag' || pnrRole === 'stunt') {
     // Rotation d'aide : épaules franchement côté ballon, sans perdre totalement
     // le recover vers l'homme original.
-    stanceBody = blendAngleDeg(manAngle, ballAngle, 0.75);
+    stanceBody = open(0.75);
   } else if (pnrRole === 'x-out') {
     // X-out : course de rotation vers le ballon, mais le corps reste un peu
     // plus ouvert pour lire la passe suivante.
-    stanceBody = blendAngleDeg(manAngle, ballAngle, 0.6);
+    stanceBody = open(0.6);
   } else {
     switch (stance) {
       case 'fronting':
@@ -463,11 +529,11 @@ function computeDefenderBodyOrientation(input: {
         break;
       case 'deny-3q':
         // 3/4 deny : pied/main dans la ligne de passe, hanches ouvertes.
-        stanceBody = blendAngleDeg(manAngle, ballAngle, 0.65);
+        stanceBody = open(0.65);
         break;
       case 'stunt':
         // Fake d'aide : plus proche d'un show vers le ballon que d'un marquage pur.
-        stanceBody = blendAngleDeg(manAngle, ballAngle, 0.7);
+        stanceBody = open(0.7);
         break;
       case 'behind':
         // Strictement entre homme et panier : priorité à contenir l'homme.
@@ -476,13 +542,18 @@ function computeDefenderBodyOrientation(input: {
       case 'sag':
       default:
         // Ball-you-man : midpoint angulaire, non biaisé par la distance des cibles.
-        stanceBody = blendAngleDeg(manAngle, ballAngle, 0.5);
+        stanceBody = open(0.5);
         break;
     }
   }
 
   return stanceBody;
 }
+
+/** Au-delà, homme et ballon sont de part et d'autre du défenseur. */
+const OPPOSITE_ARC_DEG = 155;
+/** En dessous, l'ouverture naturelle voit nettement mieux : on y revient. */
+const KEEP_SIDE_ARC_DEG = 135;
 
 function blendAngleDeg(a: number, b: number, t: number): number {
   return normalizeAngle(a + angleDiff(b, a) * t);

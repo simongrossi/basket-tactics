@@ -749,8 +749,8 @@ const labOff_flareSetup: AttackerPositions = {
 };
 const labOff_flareContact: AttackerPositions = {
   ...labOff_flareSetup,
-  O3: { x: 250, y: 360 },
-  O2: { x: 130, y: 420 }, // O2 fade vers le coin
+  O3: { x: 225, y: 365 }, // au contact du défenseur de O2
+  O2: { x: 150, y: 390 }, // O2 fade vers le coin
 };
 
 // Stagger : O3 + O4 successifs pour O2

@@ -817,6 +817,8 @@ export type ScreenContactPhase = 'approach' | 'impact' | 'stuck' | 'navigate' | 
 export type Matchups = Record<DefenderId, AttackerId>;
 
 export interface ComputedDefender {
+  /** Course en cours (cap du buste, degré d'ouverture 0-1), en lecture. */
+  run?: { angleDeg: number; weight: number };
   x: number;
   y: number;
   late: boolean;
@@ -934,6 +936,8 @@ export interface ComputedAttacker {
   isPassing?: boolean;
   /** Sprite V3 — coupeur en pleine course (foulée de course dynamique). */
   isCutting?: boolean;
+  /** Buste d'un poseur en place : il ne pivote plus tant que l'écran tient. */
+  screenBody?: number;
 }
 export type ComputedAttackerVisuals = Record<AttackerId, ComputedAttacker>;
 
