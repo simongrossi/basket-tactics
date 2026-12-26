@@ -434,7 +434,7 @@ const spainSetup: AttackerPositions = {
 };
 const spainScreen: AttackerPositions = {
   ...spainSetup,
-  O5: { x: 295, y: 340 },
+  O5: { x: 295, y: 325 },
 };
 const spainBack: AttackerPositions = {
   ...spainScreen,
@@ -635,7 +635,7 @@ const hammerDrive: AttackerPositions = {
 };
 const hammerScreen: AttackerPositions = {
   ...hammerDrive,
-  O5: { x: 165, y: 110 },  // O5 descend backscreen sur D3
+  O5: { x: 168, y: 110 },  // O5 descend backscreen sur D3
 };
 const hammerCatch: AttackerPositions = {
   ...hammerScreen,
@@ -729,7 +729,7 @@ const labOff_pnrUse: AttackerPositions = { ...labOff_pnrContact, O1: { x: 380, y
 const labOff_pnrRoll: AttackerPositions = { ...labOff_pnrUse, O5: { x: 320, y: 240 } };
 
 // Snake : O1 attaque, recule, ré-attaque le MÊME poseur
-const labOff_snakeRetreat: AttackerPositions = { ...labOff_pnrUse, O1: { x: 280, y: 440 } };
+const labOff_snakeRetreat: AttackerPositions = { ...labOff_pnrUse, O1: { x: 276, y: 442 } };
 const labOff_snakeReEngage: AttackerPositions = { ...labOff_snakeRetreat, O1: { x: 380, y: 360 } };
 
 // Reject : O1 vire opposé au poseur
@@ -936,7 +936,7 @@ const labOff_helpReset: AttackerPositions = {
 // Reproduit le pattern : écran à N-2, relâché à N-1, ré-utilisé à N.
 const labOff_rescreenWith: AttackerPositions = {
   O1: { x: 300, y: 480 }, O2: { x: 100, y: 380 }, O3: { x: 500, y: 380 },
-  O4: { x: 180, y: 200 }, O5: { x: 310, y: 460 }, // PnR top
+  O4: { x: 180, y: 200 }, O5: { x: 318, y: 450 }, // PnR top
 };
 const labOff_rescreenGap: AttackerPositions = {
   ...labOff_rescreenWith, O5: { x: 400, y: 200 }, // O5 s'éloigne
@@ -962,16 +962,16 @@ const SCREEN_LAB_CHAIN_RESCREEN: Template = {
 // Distance entre les 2 positions de pose volontairement modeste pour éviter
 // que D2 saute trop loin pendant le passage du 1er au 2ᵉ écran.
 const labOff_staggerC7Setup: AttackerPositions = {
-  O1: { x: 460, y: 380 }, O2: { x: 200, y: 310 }, O3: { x: 220, y: 310 },
+  O1: { x: 460, y: 380 }, O2: { x: 200, y: 310 }, O3: { x: 236, y: 310 },
   O4: { x: 260, y: 260 }, O5: { x: 400, y: 380 },
 };
 // step 2 : O2 se déplace contre D2 où arrive O3 (écran 1er poseur)
 const labOff_staggerC7Pose1: AttackerPositions = {
-  ...labOff_staggerC7Setup, O2: { x: 220, y: 320 }, O3: { x: 200, y: 320 },
+  ...labOff_staggerC7Setup, O2: { x: 220, y: 320 }, O3: { x: 184, y: 320 },
 };
 // step 3 : O2 traverse vers le 2e poseur O4 (proche, faible delta)
 const labOff_staggerC7Pose2: AttackerPositions = {
-  ...labOff_staggerC7Setup, O2: { x: 260, y: 270 }, O3: { x: 200, y: 320 }, O4: { x: 240, y: 270 },
+  ...labOff_staggerC7Setup, O2: { x: 260, y: 270 }, O3: { x: 184, y: 320 }, O4: { x: 224, y: 270 },
 };
 
 const SCREEN_LAB_CHAIN_STAGGER: Template = {

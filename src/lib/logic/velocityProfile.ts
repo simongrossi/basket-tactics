@@ -214,34 +214,9 @@ function computeFeinteFactors(
   return out;
 }
 
-export function buildVelocityProfile(
-  path: Point[],
-  options: VelocityProfileOptions = {},
-): VelocityProfile {
-  const samples = Math.max(8, options.samples ?? OFFENSIVE_PROFILE_SAMPLES);
-  const alphaBase = options.curvatureSensitivity ?? OFFENSIVE_CURVATURE_SENSITIVITY;
-  const tierFactor = options.tier ? OFFENSIVE_TIER_MULTIPLIER[options.tier] : 1.0;
-  const alpha = alphaBase * tierFactor;
-
-  if (path.length < 2) {
-    return { remap: identityRemap, length: 0 };
-  }
-
-  // Échantillonne sur la courbe Catmull-Rom LISSÉE (et non sur la polyligne
-  // raw), pour que la courbure capturée corresponde à ce que le joueur
-  // suit réellement à l'écran. samplePolyline applique la reparam en
-  // longueur d'arc des segments + interpolation Catmull-Rom (τ=0.5).
-  const pts: Point[] = [];
-  for (let k = 0; k <= samples; k++) {
-    pts.push(samplePolyline(path, k / samples));
-  }
-  let total = 0;
-  for (let i = 0; i < pts.length - 1; i++) total += distance(pts[i], pts[i + 1]);
-  if (total < 1e-6) {
-    return { remap: identityRemap, length: 0 };
-  }
-
-  const curvs = computeCurvatures(pts);
+/** Facteur local de vitesse (feintes × trafic × lecture du défenseur) en
+ *  chaque point du tracé, hors courbure. */
+export function routeSpeedModulation(pts: Point[], options: VelocityProfileOptions): number[] {
   // Phy.O V2 — friction de proximité : factor ∈ [floor, 1] par sample.
   const frictionThreshold = options.frictionThreshold ?? OFFENSIVE_FRICTION_THRESHOLD_PX;
   const frictionFloor = options.frictionFloor ?? OFFENSIVE_FRICTION_FLOOR;
@@ -275,9 +250,41 @@ export function buildVelocityProfile(
     drThreshold,
     drFloor,
   );
+  return pts.map((_, i) => feinteFactors[i] * frictions[i] * defenseReadings[i]);
+}
+
+export function buildVelocityProfile(
+  path: Point[],
+  options: VelocityProfileOptions = {},
+): VelocityProfile {
+  const samples = Math.max(8, options.samples ?? OFFENSIVE_PROFILE_SAMPLES);
+  const alphaBase = options.curvatureSensitivity ?? OFFENSIVE_CURVATURE_SENSITIVITY;
+  const tierFactor = options.tier ? OFFENSIVE_TIER_MULTIPLIER[options.tier] : 1.0;
+  const alpha = alphaBase * tierFactor;
+
+  if (path.length < 2) {
+    return { remap: identityRemap, length: 0 };
+  }
+
+  // Échantillonne sur la courbe Catmull-Rom LISSÉE (et non sur la polyligne
+  // raw), pour que la courbure capturée corresponde à ce que le joueur
+  // suit réellement à l'écran. samplePolyline applique la reparam en
+  // longueur d'arc des segments + interpolation Catmull-Rom (τ=0.5).
+  const pts: Point[] = [];
+  for (let k = 0; k <= samples; k++) {
+    pts.push(samplePolyline(path, k / samples));
+  }
+  let total = 0;
+  for (let i = 0; i < pts.length - 1; i++) total += distance(pts[i], pts[i + 1]);
+  if (total < 1e-6) {
+    return { remap: identityRemap, length: 0 };
+  }
+
+  const curvs = computeCurvatures(pts);
+  const modulation = routeSpeedModulation(pts, options);
   // v(s) = (feinte × friction × defenseReading) / (1 + α κ).
   let vs = curvs.map(
-    (k, i) => (feinteFactors[i] * frictions[i] * defenseReadings[i]) / (1 + alpha * k),
+    (k, i) => modulation[i] / (1 + alpha * k),
   );
 
   if (options.accelerationEnabled) {

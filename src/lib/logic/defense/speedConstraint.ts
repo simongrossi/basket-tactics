@@ -66,6 +66,7 @@ import {
   type DefensiveRoute,
 } from '../defensiveRoute';
 import { angleDiff, angleFromNorth } from '../angles';
+import { DEFENDER_ACCEL_MPS2, defenderReachPx, defenderSpeedProfileMultiplier, defenderTopSpeedMps } from '../playback/kinematicLimits';
 
 
 export { screenPenaltyFromQuality } from '../screenPhysics';
@@ -99,6 +100,9 @@ interface EffectiveDefenseCacheDeps {
   defensiveRouting: AppState['defensiveRouting'];
   rotationMemory: AppState['rotationMemory'];
   congestion: boolean;
+  physicalReach: boolean;
+  speedProfiles: AppState['defenderSpeedProfiles'];
+  acceleration: number | false;
 }
 
 /** Untimed legacy scenarios keep their historical target-to-target model.
@@ -145,6 +149,9 @@ function effectiveDefenseDeps(state: AppState, stepIdx: number): EffectiveDefens
     defensiveRouting: state.defensiveRouting,
     rotationMemory: state.rotationMemory,
     congestion: resolveRealismFlags(state).congestionPenaltyEnabled,
+    physicalReach: resolveRealismFlags(state).physicalKinematicsEnabled,
+    speedProfiles: state.defenderSpeedProfiles,
+    acceleration: !!state.accelerationModelEnabled && (state.defenderAcceleration ?? 75),
   };
 }
 
@@ -245,7 +252,8 @@ function computeEffectiveDefensePositions(state: AppState, stepIdx: number): Com
   // G.3 — Legacy acceleration is a budget per standard transition squared.
   // Use elapsed seconds rather than the number of inserted interpolation steps.
   // This remains a from-rest approximation; full velocity integration is R03.
-  const accelBudget = state.accelerationModelEnabled
+  // La portée physique intègre déjà l'accélération.
+  const accelBudget = state.accelerationModelEnabled && !realism.physicalKinematicsEnabled
     ? ((state.defenderAcceleration ?? 75) * (fullStepToSeconds(state, stepIdx) / DEFAULT_SECONDS_PER_STEP) * durationScale)
     : Infinity;
 
@@ -514,15 +522,27 @@ function computeEffectiveDefensePositions(state: AppState, stepIdx: number): Com
     const rawIndivMaxSpeed = state.defenseSystem === 'man'
       ? (state.rules[dId]?.maxSpeed ?? baseMaxSpeed)
       : baseMaxSpeed;
-    const speedProfile = state.defenderSpeedProfiles?.[dId];
-    const profileMultiplier =
-      speedProfile === 'elite' ? 1.3 :
-      speedProfile === 'lent' ? 0.7 : 1.0;
+    const profileMultiplier = defenderSpeedProfileMultiplier(state.defenderSpeedProfiles?.[dId]);
     // Une étape jouée en repli de transition (poursuite après le sprint du
     // fast-break) est aussi courue en sprint.
     const sprintMultiplier = curStep.sprintBoost || transitionPhase ? 1.8 : 1.0;
     const indivMaxSpeed = rawIndivMaxSpeed * profileMultiplier * sprintMultiplier * durationScale;
-    const maxSpeed = closingOut ? indivMaxSpeed * closeoutBoost : indivMaxSpeed;
+    // Cinématique physique : même vitesse de pointe et mêmes accélérations
+    // que la lecture (`kinematicLimits`). Avec le budget historique (110 px
+    // par 4 s, soit 0,74 m/s), l'étape laissait des défenseurs à plusieurs
+    // mètres de l'homme que la lecture leur faisait suivre de près.
+    const maxSpeed = realism.physicalKinematicsEnabled
+      ? defenderReachPx({
+          topMps: defenderTopSpeedMps({
+            maxSpeedPx: rawIndivMaxSpeed,
+            multiplier: profileMultiplier * sprintMultiplier * (closingOut ? closeoutBoost : 1),
+          }),
+          durationSec: transitionSeconds,
+          accelMps2: state.accelerationModelEnabled
+            ? DEFENDER_ACCEL_MPS2 * ((state.defenderAcceleration ?? 75) / 75)
+            : undefined,
+        })
+      : closingOut ? indivMaxSpeed * closeoutBoost : indivMaxSpeed;
     // Pénalité de contact d'écran : un défenseur qui prend un écran perd du
     // temps à se dégager. La pénalité est modulée par la
     // qualité de l'écran (Étape 12) :

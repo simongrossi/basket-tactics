@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { makeInitialState } from '@/lib/data/initial';
 import { HOOP_OPPOSITE } from '@/lib/data/court';
-import { computeDefenseTargets } from '@/lib/logic/engine';
+import { computeDefenseTargets, effectiveDefensePositions } from '@/lib/logic/engine';
 import { distance } from '@/lib/logic/geometry';
 import { addFastBreakSteps } from '@/lib/state/transforms/stepTransforms';
 import type { AppState, AttackerPositions, DefenderPositions, Matchups } from '@/lib/types';
@@ -148,7 +148,9 @@ describe('repli en transition — phase 2 : retour aux bons duels', () => {
       ...s0, playerCount: 5, activeStep: 0, realismProfile: 'realistic', secondsPerStep: 4,
       steps: [{ off: o, ballCarrier: 'O1', annotations: [], defenseOverrides: d, rebounder: 'D3', reboundType: 'defensive' }],
     }, { sourceStepIdx: 0 });
-    return { ...st, steps: [...st.steps, ...extra.map((e) => ({ ...e, annotations: [] }))] };
+    // Budget historique : ces scénarios supposent une défense encore en retard
+    // après le sprint (à vitesse réelle, elle est revenue, cf. dernier test).
+    return { ...st, physicalKinematicsEnabled: false, steps: [...st.steps, ...extra.map((e) => ({ ...e, annotations: [] }))] };
   }
 
   it('les duels du repli tiennent tant que le ballon est près du panier (sans réglage)', () => {
@@ -199,6 +201,20 @@ describe('repli en transition — phase 2 : retour aux bons duels', () => {
       { off: settled, ballCarrier: 'O4' },
     ]);
     expect(computeDefenseTargets(st, 4).matchupsApplied.D1).toBe('O4');
+  });
+
+  it('à vitesse réelle, la défense revient et ses duels tiennent dès que personne ne bouge', () => {
+    const base = breakThen([]);
+    const { off, ballCarrier } = base.steps[2];
+    const st: AppState = {
+      ...breakThen(Array.from({ length: 3 }, () => ({ off, ballCarrier: ballCarrier as 'O4' }))),
+      physicalKinematicsEnabled: true,
+    };
+    const back = effectiveDefensePositions(st, 3);
+    // Au moins un défenseur entre le ballon et le panier, plus personne au milieu du terrain.
+    expect(Object.values(back).filter((d) => distance(d, hoop) < distance(off.O4, hoop)).length).toBeGreaterThan(0);
+    Object.values(back).forEach((d) => expect(distance(d, hoop)).toBeLessThan(distance(off.O4, hoop) + 60));
+    expect(computeDefenseTargets(st, 5).matchupsApplied).toEqual(computeDefenseTargets(st, 4).matchupsApplied);
   });
 
   it('décomposition en échanges : rejouée, elle redonne les duels du repli', () => {

@@ -50,15 +50,19 @@ import { avoidAttackerRoute } from './attackerRouteAvoidance';
 import { headingDeg, pursuitAccelerationMultiplier } from '../defense/pursuitModulators';
 import {
   ATTACKER_SPRINT_MAX_MPS,
-  ATTACKER_IDLE_ACCEL_MPS2,
   DEFENDER_ACCEL_MPS2,
-  attackerStopsAtStep,
   clampStep,
   defenderSpeedCapMps,
+  defenderSpeedProfileMultiplier,
+  defenderTopSpeedMps,
   kinematicMaxStepPx,
-  restToRestProgress,
 } from './kinematicLimits';
-import { attackerTrajectoryAt, type MovementType } from '../playbackTrajectory';
+import { planAttackerSegment, separatedStepPositions, yieldBetweenTeammates, type AttackerSegmentPose } from './attackerMotion';
+import { annotationPolyline, attackerTrajectoryAt, driftOutward, type MovementType } from '../playbackTrajectory';
+import { samplePolyline } from '../polyline';
+import { maybeFlipCutPath } from '../cutSideFlip';
+import { routeSpeedModulation } from '../velocityProfile';
+import { OFFENSIVE_TIER_MULTIPLIER } from '../../data/physics';
 import { lerpAngleDeg } from '../angles';
 import { limitPlayerTurn } from '../orientation';
 import { buildStep0DetectionPositions } from '../step0Detection';
@@ -445,38 +449,33 @@ export function resolveFrameAt(
   const physicalDt = realism.physicalKinematicsEnabled && motionDtSec && motionDtSec > 0
     ? motionDtSec
     : undefined;
-  const screenTravelBudgetPx = realism.physicalKinematicsEnabled
-    ? Math.min(MAX_ATTACKER_JUMP_PX * TIMELINE_SUBSTEPS, ATTACKER_SPRINT_MAX_MPS * PX_PER_M * segmentSeconds)
-    : undefined;
 
   // ---------------------------------------------------------------------
   // 1. Positions attaquants — trajectoire pilotée par les annotations,
   //    avec évitement d'obstacles pour cut/idle/dribble.
   // ---------------------------------------------------------------------
   const off = {} as AttackerPositions;
-  // Cinématique physique — départ / arrêt progressifs des déplacements
-  // rectilignes (idle, cut / dribble sans waypoints). Le joueur marque un
-  // appui avant un demi-tour et conserve son élan en ligne droite.
-  const straightProgress = realism.physicalKinematicsEnabled
-    ? (attId: AttackerId, t01: number, from: Point, to: Point, window: { start: number; end: number }): number => {
-        const before = state.steps[idxA - 1]?.off[attId];
-        const at = offA[attId];
-        const next = offB[attId];
-        const after = state.steps[idxB + 1]?.off[attId];
-        const span = Math.max(0.05, window.end - window.start);
-        return restToRestProgress({
-          localT: t01,
-          distM: Math.hypot(to.x - from.x, to.y - from.y) / PX_PER_M,
-          durationSec: segmentSeconds * span,
-          accelMps2: ATTACKER_IDLE_ACCEL_MPS2,
-          startsFromRest: window.start > 0.02 || attackerStopsAtStep(before, at, next),
-          stopsAtEnd: window.end < 0.98 || attackerStopsAtStep(at, next, after),
-        });
-      }
+  const physicalPlans = realism.physicalKinematicsEnabled && idxA < idxB
+    ? getPhysicalAttackerPlans({
+        state, idxA, offA, offB, defA, defB, attackerIds, defenderIds, segmentSeconds,
+        disableCache: !!options.disableSegmentCache,
+      })
+    : undefined;
+  // Dernière étape : mêmes places que la fin de la transition qui y mène.
+  const physicalPlaces = realism.physicalKinematicsEnabled && idxA === idxB
+    ? separatedStepPositions(a, attackerIds, offA, PLAYER_MIN_CLEARANCE_PX)
     : undefined;
   const attackerMovementType: Partial<Record<AttackerId, MovementType>> = {};
   const attackerIsScreening: Partial<Record<AttackerId, boolean>> = {};
   attackerIds.forEach((id) => {
+    const plan = physicalPlans?.[id];
+    if (plan) {
+      const pose = plan(localT);
+      attackerMovementType[id] = pose.movementType;
+      attackerIsScreening[id] = pose.isScreening;
+      off[id] = pose.position;
+      return;
+    }
     const traj = attackerTrajectoryAt(
       state.steps,
       idxA,
@@ -541,17 +540,15 @@ export function resolveFrameAt(
         // Phy.O V3 V4 — boost post-feinte activé par le même flag V3 V1.
         postFeinteBoost: !!state.attackerActiveDemarquage,
         durationSec: segmentSeconds,
-        screenTravelBudgetPx,
         accelerationEnabled: realism.attackerAccelerationEnabled,
         acceleration: realism.attackerAcceleration,
         momentumEnabled: realism.attackerMomentumEnabled,
         momentum: realism.attackerMomentum,
-        straightProgress,
       },
     );
     attackerMovementType[id] = traj.movementType;
     attackerIsScreening[id] = traj.isScreening;
-    let p = traj.position;
+    let p = physicalPlaces?.[id] ?? traj.position;
 
     // Évitement d'obstacles : appliqué pour TOUS les types de mouvement
     // (cut, idle, dribble). Avant : seulement cut/idle ; conséquence — un
@@ -606,7 +603,7 @@ export function resolveFrameAt(
             defenderToSkip: 'D1' as DefenderId,
           });
         });
-        p = avoidAttackerRoute(p, traj.route.path, traj.route.progress, obstacles, realism.physicalKinematicsEnabled);
+        p = avoidAttackerRoute(p, traj.route.path, traj.route.progress, obstacles);
       }
     }
 
@@ -764,6 +761,7 @@ export function resolveFrameAt(
     : null;
   const prevScreenMemory = options.prevFrame?.screenMemory;
   const nextScreenMemory: ScreenContactMemory = {};
+  const defenderProgress: Partial<Record<DefenderId, number>> = {};
   defenderIds.forEach((id) => {
     const candidates = screenerObstacles.filter((o) => id !== o.defenderToSkip);
 
@@ -863,6 +861,7 @@ export function resolveFrameAt(
       // pose). Même point d'intervention que le closeout, on ne touche que effT.
       effT = blitzReleaseEasing(effT);
     }
+    defenderProgress[id] = effT;
     // Décision de verrouillage contre followDefendersAtFrame. Plusieurs
     // conditions cumulatives pour assurer la continuité visuelle :
     const isInRecoveryA = defA[id].screenPhase === 'recover' && defA[id].late;
@@ -1171,7 +1170,9 @@ export function resolveFrameAt(
   // ---------------------------------------------------------------------
   const tracking = followDefendersAtFrame(
     defPos, off, carrier, state, idxA, idxB, screenLockedDefenders,
-    realism.physicalKinematicsEnabled ? { start: defA, progress: localT } : undefined,
+    realism.physicalKinematicsEnabled
+      ? { start: defA, end: defB, progress: (id) => defenderProgress[id] ?? localT }
+      : undefined,
   );
   // 5.0a — P2.1 (opt-in) : jump the passing lane. Pendant le vol d'une passe
   // (carrierA ≠ carrierB), les défenseurs proches de la ligne passeur→receveur
@@ -1354,6 +1355,14 @@ export function resolveFrameAt(
             bodyDeg: p.orientation,
             gapPx,
             sprint,
+            topMps: defenderTopSpeedMps({
+              maxSpeedPx: state.defenseSystem === 'zone'
+                ? state.zoneConfig.rotationSpeed
+                : state.defenseSystem === 'man'
+                  ? state.rules[id]?.maxSpeed ?? state.defenseMaxSpeed
+                  : state.defenseMaxSpeed,
+              multiplier: defenderSpeedProfileMultiplier(state.defenderSpeedProfiles?.[id]) * (sprint ? 1.8 : 1),
+            }),
           }),
           accelMps2: DEFENDER_ACCEL_MPS2,
         }));
@@ -1373,6 +1382,7 @@ export function resolveFrameAt(
     forcedScreeners: new Set([a.forcedScreener, b.forcedScreener].filter(Boolean) as AttackerId[]),
     prevFrame: options.prevFrame,
     defenderMaxStep,
+    physicalKinematics: realism.physicalKinematicsEnabled,
   });
   if (options.prevFrame && decisions) {
     const prev = options.prevFrame.defPos;
@@ -1497,6 +1507,115 @@ export function resolveFrameAt(
   };
 }
 
+type AttackerPlans = Partial<Record<AttackerId, (localT: number) => AttackerSegmentPose>>;
+const physicalPlanCache = new WeakMap<AppState, Map<number, { deps: string; plans: AttackerPlans }>>();
+
+/** Courses des attaquants sur la transition, en cinématique physique : le
+ *  tracé, son contournement et son allure sont fixés une fois par segment. */
+function getPhysicalAttackerPlans(params: {
+  state: AppState;
+  idxA: number;
+  offA: AttackerPositions;
+  offB: AttackerPositions;
+  defA: ComputedDefense;
+  defB: ComputedDefense;
+  attackerIds: AttackerId[];
+  defenderIds: DefenderId[];
+  segmentSeconds: number;
+  disableCache: boolean;
+}): AttackerPlans {
+  const { state, idxA, offA, offB, defA, defB, attackerIds, defenderIds, segmentSeconds } = params;
+  const realism = resolveRealismFlags(state);
+  const durationOf = (idx: number): number => idx === idxA
+    ? segmentSeconds
+    : idx < 0 || idx >= state.steps.length - 1
+      ? getStepDurationSeconds(state, Math.max(0, Math.min(state.steps.length - 1, idx)))
+      : fullStepToSeconds(state, idx + 1) - fullStepToSeconds(state, idx);
+  const defMid = Object.fromEntries(defenderIds.map((d) => [d, midpoint(defA[d], defB[d])])) as Record<DefenderId, Point>;
+  const deps = JSON.stringify([
+    [-1, 0, 1, 2].map((d) => {
+      const step = state.steps[idxA + d];
+      return step && [step.off, step.annotations, durationOf(idxA + d)];
+    }),
+    attackerIds, defMid, realism, state.cvtOffensiveEnabled, state.attackerSpeedProfiles,
+    state.attackerActiveDemarquage, getMatchupsAt(state.steps, idxA, state.playerCount),
+  ]);
+  let cache = physicalPlanCache.get(state);
+  const hit = cache?.get(idxA);
+  if (!params.disableCache && hit?.deps === deps) return hit.plans;
+
+  const matchups = getMatchupsAt(state.steps, idxA, state.playerCount);
+  const solo: AttackerPlans = {};
+  const placesA = separatedStepPositions(state.steps[idxA], attackerIds, offA, PLAYER_MIN_CLEARANCE_PX);
+  const placesB = separatedStepPositions(state.steps[idxA + 1], attackerIds, offB, PLAYER_MIN_CLEARANCE_PX);
+  // Seul un joueur qui tient sa place est un obstacle fixe. Le milieu du
+  // trajet d'un joueur qui court est un point où il n'est peut-être jamais :
+  // les croisements sont traités dans le temps (`yieldBetweenTeammates`).
+  const holds = (from: Point, to: Point) => Math.hypot(to.x - from.x, to.y - from.y) <= PLAYER_MIN_CLEARANCE_PX;
+  attackerIds.forEach((id) => {
+    const others = [
+      ...attackerIds.filter((o) => o !== id && holds(offA[o], offB[o])).map((o) => midpoint(offA[o], offB[o])),
+      ...defenderIds.filter((d) => holds(defA[d], defB[d])).map((d) => defMid[d]),
+    ];
+    const obstacles = others.map((center) => ({ center, radius: PLAYER_OBSTACLE_RADIUS_PX }));
+    const markerId = defenderIds.find((d) => matchups[d] === id);
+    const marker = markerId && defMid[markerId];
+    const tier = state.attackerSpeedProfiles?.[id];
+    solo[id] = planAttackerSegment({
+      steps: state.steps,
+      stepIdx: idxA,
+      id,
+      from: placesA[id],
+      to: placesB[id],
+      durationOf,
+      // Le garde-fou en pixels par sous-pas borne aussi l'allure visée : le
+      // joueur part plus tôt au lieu d'être rattrapé par la limite.
+      topSpeedMps: Math.min(
+        ATTACKER_SPRINT_MAX_MPS,
+        (MAX_ATTACKER_JUMP_PX * TIMELINE_SUBSTEPS) / segmentSeconds / PX_PER_M,
+      ),
+      agility: 1 / (tier ? OFFENSIVE_TIER_MULTIPLIER[tier] : 1),
+      pathOf: (ann) => {
+        const path = annotationPolyline(ann);
+        return ann.type === 'cut' && ann.flipSideIfDefenderOn && path.length > 2
+          ? maybeFlipCutPath(path, ann.from, ann.to, ann.flipSideIfDefenderOn, marker).path
+          : path;
+      },
+      shapeOf: (path, s) => {
+        let p = samplePolyline(path, s);
+        if (realism.attackerMomentumEnabled && path.length > 2) {
+          p = driftOutward(path, s, p, segmentSeconds, realism.attackerMomentum);
+        }
+        if (s <= 0 || s >= 1) return p;
+        if (!state.cvtOffensiveEnabled) return avoidAttackerRoute(p, path, s, obstacles, true);
+        // Enveloppe nulle aux deux bouts : le joueur part et arrive à sa place.
+        const force = accumulateForces(others.map((center, i) =>
+          repel(p, center, CVT_OFFENSIVE_REPEL_RADIUS_PX, CVT_OFFENSIVE_REPEL_WEIGHT, `repel-${i}`)));
+        const moved = integrateForce(p, force, CVT_OFFENSIVE_MAX_STEP_PX);
+        const k = Math.min(1, 8 * s * (1 - s));
+        return lerpPoint(p, moved, k);
+      },
+      modulationOf: realism.attackerVelocityProfileEnabled
+        ? (ann, points) => ann?.waypoints?.length
+          ? routeSpeedModulation(points, {
+              obstacles: others,
+              feintes: ann.feintes,
+              matchedDefenderPos: state.attackerActiveDemarquage ? marker : undefined,
+              postFeinteBoost: !!state.attackerActiveDemarquage,
+            })
+          : points.map(() => 1)
+        : undefined,
+    });
+  });
+  const plans = yieldBetweenTeammates(solo, attackerIds, segmentSeconds, PLAYER_MIN_CLEARANCE_PX);
+  if (!cache) {
+    cache = new Map();
+    physicalPlanCache.set(state, cache);
+  }
+  cache.set(idxA, { deps, plans });
+  return plans;
+}
+
 function midpoint(a: Point, b: Point): Point {
   return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
 }
@@ -1562,14 +1681,16 @@ function resolveInterpolatedFrameCollisions(params: {
   /** Cinématique physique — budget du sous-pas par défenseur ; le contact
    *  peut le dépasser de COLLISION_CONTACT_SLACK_PX (être bousculé). */
   defenderMaxStep?: Partial<Record<DefenderId, number>>;
+  /** Vrai aussi sur une image isolée, sans budget de sous-pas. */
+  physicalKinematics?: boolean;
 }): void {
-  const buildEntities = (physical: boolean) => [
+  const buildEntities = (physical: boolean, attackFirst: boolean) => [
     ...params.attackerIds.map((id) => ({
       id: `O:${id}` as const,
       point: params.off[id],
       previous: params.prevFrame?.off[id],
       maxDelta: MAX_ATTACKER_JUMP_PX,
-      fixed: !!params.attackerIsScreening[id] || params.forcedScreeners.has(id),
+      fixed: attackFirst || !!params.attackerIsScreening[id] || params.forcedScreeners.has(id),
       fallbackDirection: frameCollisionFallback(
         params.prevFrame?.off[id],
         params.off[id],
@@ -1592,22 +1713,27 @@ function resolveInterpolatedFrameCollisions(params: {
     })),
   ];
 
-  const solve = (physical: boolean) => {
-    const entities = buildEntities(physical);
+  const solve = (physical: boolean, attackFirst: boolean) => {
+    const entities = buildEntities(physical, attackFirst);
     const result = solveMovingEntityCollisions({ entities, defaultMinDist: PLAYER_MIN_CLEARANCE_PX });
-    // Amas insoluble avec les budgets physiques : l'échappée de secours du
-    // solveur ignore les budgets (saut de plusieurs mètres). On retente alors
-    // avec le garde-fou en pixels, qui laisse la place de se dégager.
+    // Amas insoluble avec ces budgets : l'échappée de secours du solveur les
+    // ignore, ou déplace un joueur tenu fixe. On retente avec plus de liberté.
     const escaped = entities.some((e) => {
       const p = result[e.id];
-      return !!p && !!e.previous && !e.fixed &&
-        Math.hypot(p.x - e.previous.x, p.y - e.previous.y) > e.maxDelta + 1;
+      if (!p) return false;
+      if (e.fixed) return attackFirst && Math.hypot(p.x - e.point.x, p.y - e.point.y) > 0.01;
+      return !!e.previous && Math.hypot(p.x - e.previous.x, p.y - e.previous.y) > e.maxDelta + 1;
     });
     return { result, escaped };
   };
-  const hasPhysical = !!params.defenderMaxStep && Object.keys(params.defenderMaxStep).length > 0;
-  let attempt = solve(hasPhysical);
-  if (hasPhysical && attempt.escaped) attempt = solve(false);
+  // Cinématique physique : les courses des attaquants sont déjà séparées entre
+  // elles et suivent le tracé du coach. C'est donc le défenseur qui cède le
+  // passage ; un attaquant n'est retenu que si l'amas n'a pas d'autre issue.
+  const hasPhysical = !!params.physicalKinematics;
+  let attempt = solve(hasPhysical, hasPhysical);
+  if (hasPhysical && attempt.escaped) attempt = solve(false, true);
+  if (hasPhysical && attempt.escaped) attempt = solve(true, false);
+  if (hasPhysical && attempt.escaped) attempt = solve(false, false);
   const solved = attempt.result;
 
   params.attackerIds.forEach((id) => {

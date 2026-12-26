@@ -39,6 +39,51 @@ export const ATTACKER_SPRINT_MAX_MPS = 8;
  *  le plafond du pas chassé / des reculons ne s'applique plus. */
 export const TURN_AND_RUN_GAP_M = 1.5;
 
+/** Réglage « vitesse max » de référence (défaut global) et vitesse réelle
+ *  correspondante. Le réglage historique est une distance en px par étape de
+ *  4 s : lu littéralement, 110 px donnerait 0,74 m/s, une marche lente. En
+ *  cinématique physique il sert d'échelle de vitesse de pointe. */
+const REFERENCE_SPEED_SETTING_PX = 110;
+export const REFERENCE_DEFENDER_TOP_MPS = 5.5;
+const MIN_DEFENDER_TOP_MPS = 2;
+
+/** Multiplicateur de vitesse du profil athlétique (moteur et lecture). */
+export function defenderSpeedProfileMultiplier(profile: string | undefined): number {
+  return profile === 'elite' ? 1.3 : profile === 'lent' ? 0.7 : 1;
+}
+
+/** Vitesse de pointe (m/s) d'un défenseur depuis son réglage de vitesse. */
+export function defenderTopSpeedMps(params: {
+  maxSpeedPx: number;
+  /** Profil athlétique × sprint × closeout. */
+  multiplier?: number;
+}): number {
+  const raw = REFERENCE_DEFENDER_TOP_MPS * (params.maxSpeedPx / REFERENCE_SPEED_SETTING_PX) *
+    (params.multiplier ?? 1);
+  return Math.max(MIN_DEFENDER_TOP_MPS, Math.min(DEFENDER_SPRINT_MAX_MPS, raw));
+}
+
+/**
+ * Distance (px) couverte en `durationSec`, départ et arrivée à l'arrêt :
+ * accélération, course à `topMps`, freinage. Si la durée ne permet pas
+ * d'atteindre `topMps`, le joueur accélère puis freine aussitôt.
+ */
+export function defenderReachPx(params: {
+  topMps: number;
+  durationSec: number;
+  accelMps2?: number;
+  decelMps2?: number;
+}): number {
+  const { topMps: v, durationSec: T } = params;
+  if (!(T > 0) || !(v > 0)) return 0;
+  const a = params.accelMps2 ?? DEFENDER_ACCEL_MPS2;
+  const b = params.decelMps2 ?? PLAYER_DECEL_MPS2;
+  const meters = T >= v / a + v / b
+    ? v * T - (v * v) / (2 * a) - (v * v) / (2 * b)
+    : (T * T * a * b) / (2 * (a + b));
+  return meters * PX_PER_M;
+}
+
 export interface KinematicMemory {
   /** Vitesse réelle au sous-pas précédent (px/s). */
   speedPxPerSec?: number;
@@ -106,17 +151,19 @@ export function defenderSpeedCapMps(params: {
   bodyDeg?: number;
   gapPx: number;
   sprint: boolean;
+  /** Vitesse de pointe propre au joueur ; absent = plafonds communs. */
+  topMps?: number;
 }): number {
-  const forward = params.sprint ? DEFENDER_SPRINT_MAX_MPS : DEFENDER_FORWARD_MAX_MPS;
+  const forward = params.topMps ?? (params.sprint ? DEFENDER_SPRINT_MAX_MPS : DEFENDER_FORWARD_MAX_MPS);
+  const lateral = Math.min(forward, DEFENDER_LATERAL_MAX_MPS);
+  const backpedal = Math.min(forward, DEFENDER_BACKPEDAL_MAX_MPS);
   if (params.bodyDeg == null || params.gapPx > TURN_AND_RUN_GAP_M * PX_PER_M) return forward;
   if (Math.hypot(params.moveDx, params.moveDy) < 1e-6) return forward;
   const rel = angleGap(headingDeg(params.moveDx, params.moveDy), params.bodyDeg);
   if (rel <= 45) return forward;
-  if (rel <= 90) return forward + (DEFENDER_LATERAL_MAX_MPS - forward) * ((rel - 45) / 45);
-  if (rel <= 135) {
-    return DEFENDER_LATERAL_MAX_MPS + (DEFENDER_BACKPEDAL_MAX_MPS - DEFENDER_LATERAL_MAX_MPS) * ((rel - 90) / 45);
-  }
-  return DEFENDER_BACKPEDAL_MAX_MPS;
+  if (rel <= 90) return forward + (lateral - forward) * ((rel - 45) / 45);
+  if (rel <= 135) return lateral + (backpedal - lateral) * ((rel - 90) / 45);
+  return backpedal;
 }
 
 /** Ramène `target` sur le segment prev → target à `maxStepPx` au plus. */
@@ -127,64 +174,4 @@ export function clampStep(prev: Point, target: Point, maxStepPx: number): Point 
   if (d <= maxStepPx || d < 1e-9) return { x: target.x, y: target.y };
   const k = Math.max(0, maxStepPx) / d;
   return { x: prev.x + dx * k, y: prev.y + dy * k };
-}
-
-/** Attaquant sans annotation : accélération du profil départ / arrêt (m/s²). */
-export const ATTACKER_IDLE_ACCEL_MPS2 = 4;
-/** Un déplacement inférieur à 3 px correspond à un joueur immobile. */
-const IDLE_REST_EPS_PX = 3;
-
-/** Un changement de direction d'au moins 120° exige une reprise d'appui.
- * La même décision pilote le freinage avant la borne et le départ après. */
-export function attackerStopsAtStep(before: Point | undefined, at: Point, after: Point | undefined): boolean {
-  if (!before || !after) return true;
-  const ax = at.x - before.x;
-  const ay = at.y - before.y;
-  const bx = after.x - at.x;
-  const by = after.y - at.y;
-  const incoming = Math.hypot(ax, ay);
-  const outgoing = Math.hypot(bx, by);
-  if (Math.min(incoming, outgoing) < IDLE_REST_EPS_PX) return true;
-  return ax * bx + ay * by <= -0.5 * incoming * outgoing;
-}
-
-/**
- * Remap temporel d'un déplacement rectiligne `distM` sur `durationSec` :
- * rampe d'accélération `accelMps2` au départ si le joueur part de l'arrêt,
- * rampe de freinage à l'arrivée s'il s'y arrête, vitesse constante entre les
- * deux (profil trapézoïdal). Sans arrêt de part ni d'autre : identité (la
- * vitesse reste continue avec les étapes voisines). Si la durée est trop
- * courte pour cette accélération, profil triangulaire (accélération minimale
- * qui tient dans la durée). Retourne la fraction parcourue ∈ [0, 1].
- */
-export function restToRestProgress(params: {
-  localT: number;
-  distM: number;
-  durationSec: number;
-  accelMps2: number;
-  startsFromRest: boolean;
-  stopsAtEnd: boolean;
-}): number {
-  const t01 = Math.max(0, Math.min(1, params.localT));
-  const ramps = (params.startsFromRest ? 1 : 0) + (params.stopsAtEnd ? 1 : 0);
-  const T = params.durationSec;
-  const d = params.distM;
-  if (ramps === 0 || d < 1e-3 || !(T > 0)) return t01;
-  // d = v·(T − ramps·τ/2), τ = v/a  →  v²·ramps/(2a) − v·T + d = 0.
-  let a = params.accelMps2;
-  let disc = T * T - (2 * ramps * d) / a;
-  if (disc < 0) {
-    a = (2 * ramps * d) / (T * T);
-    disc = 0;
-  }
-  const v = ((T - Math.sqrt(disc)) * a) / ramps;
-  const tau = v / a;
-  const tauStart = params.startsFromRest ? tau : 0;
-  const tauEnd = params.stopsAtEnd ? tau : 0;
-  const t = t01 * T;
-  let x: number;
-  if (t < tauStart) x = 0.5 * a * t * t;
-  else if (t > T - tauEnd) x = d - 0.5 * a * (T - t) * (T - t);
-  else x = 0.5 * a * tauStart * tauStart + v * (t - tauStart);
-  return Math.max(0, Math.min(1, x / d));
 }

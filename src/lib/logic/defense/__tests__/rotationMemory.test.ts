@@ -209,8 +209,10 @@ function twoLevelCascade(mode?: RotationMemoryMode): AppState {
   const off = state.steps[3].off;
   state.steps.push({ off, ballCarrier: 'O2', annotations: [] });
   state.steps.push({ off, ballCarrier: 'O1', annotations: [] });
-  // Timing de référence du scénario : 4 s par étape (pas le tempo calculé).
-  return { ...state, realismProfile: 'realistic', secondsPerStep: 4 };
+  // Timing de référence du scénario : 4 s par étape (pas le tempo calculé) et
+  // budget de déplacement historique, pour que le coureur soit encore en route
+  // (à vitesse réelle, D5 couvre la distance en 4 s et la cascade se referme).
+  return { ...state, realismProfile: 'realistic', secondsPerStep: 4, physicalKinematicsEnabled: false };
 }
 
 describe('P4.4 cascade à plusieurs crans', () => {
@@ -232,7 +234,7 @@ describe('P4.4 cascade à plusieurs crans', () => {
   it('on ne lâche pas la raquette : pas de cran si seuls des défenseurs de joueurs au cercle sont plus proches', () => {
     // Sans la dérive d'O1, seuls D2 (O4 à 151 px du panier) et D4 (roller)
     // sont plus proches d'O2 que D5.
-    const state = { ...passToOpenMan('auto'), realismProfile: 'realistic' as const, secondsPerStep: 4 };
+    const state = { ...passToOpenMan('auto'), realismProfile: 'realistic' as const, secondsPerStep: 4, physicalKinematicsEnabled: false };
     const off = state.steps[3].off;
     state.steps.push({ off, ballCarrier: 'O2', annotations: [] });
     const res = computeDefenseTargets(state, 4);

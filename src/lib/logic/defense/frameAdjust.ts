@@ -54,15 +54,16 @@ export function followDefendersAtFrame(
   idxA: number,
   idxB: number,
   skipIds?: ReadonlySet<DefenderId>,
-  /** Profil physique uniquement. Le mode historique conserve son suivi direct. */
-  segment?: { start: ComputedDefense; progress: number },
+  /** Profil physique uniquement. Le mode historique conserve son suivi direct.
+   *  `progress` : avancement de la transition propre au défenseur (easing de
+   *  closeout, relâche de blitz, latence de lecture). */
+  segment?: { start: ComputedDefense; end: ComputedDefense; progress: (id: DefenderId) => number },
 ): Set<DefenderId> {
   const tracking = new Set<DefenderId>();
   // En zone et en presse, matchedTo sert notamment à orienter le regard.
   // Plusieurs défenseurs peuvent lire le même porteur depuis des postes distincts.
   if (state.defenseSystem === 'zone' || state.defenseSystem === 'press') return tracking;
   const chasers = state.defenseSystem === 'junk' ? junkChasers(state.junkConfig) : null;
-  const carrierPos = off[ballCarrier];
   const hoop = getDefenseHoop(state);
   const overridesA = state.steps[idxA]?.defenseOverrides ?? {};
   const overridesB = state.steps[idxB]?.defenseOverrides ?? {};
@@ -104,41 +105,39 @@ export function followDefendersAtFrame(
     const myMan = off[slot.matchedTo];
     if (!myMan) continue;
 
-    // Quand l'homme tient sa place, la défense peut encore glisser vers le
-    // ballon. Conserver le trajet calculé (aide, déni, fermeture sur passe).
-    const from = state.steps[idxA].off[slot.matchedTo];
-    const to = state.steps[idxB].off[slot.matchedTo];
-    if (start && !start.late && from && to && from.x === to.x && from.y === to.y &&
-        Math.hypot(myMan.x - from.x, myMan.y - from.y) < 1e-6) continue;
-
-    let tgt: Point | null = null;
     const myManIsCurrentCarrier = slot.matchedTo === ballCarrier;
-    if (chasers) {
-      tgt = chaserAttPos(off, slot.matchedTo, hoop);
-    } else if (myManIsCurrentCarrier) {
-      tgt = carrierDefenderTarget(rule.vsCarrier, myMan, dist, hoop, state.attackerHands?.[slot.matchedTo] ?? 'right');
-    } else {
+    // Place de marquage pour une disposition donnée des attaquants.
+    const markAt = (pos: AttackerPositions): Point | null => {
+      const man = pos[slot.matchedTo];
+      if (!man) return null;
+      if (chasers) return chaserAttPos(pos, slot.matchedTo, hoop);
+      if (myManIsCurrentCarrier) {
+        return carrierDefenderTarget(rule.vsCarrier, man, dist, hoop, state.attackerHands?.[slot.matchedTo] ?? 'right');
+      }
       const stance = rule.offBallStance;
       // Position du ballon ≈ position du porteur (approximation OK hors passe
       // en vol, où les stances fronting/deny ne sont pas critiques visuellement).
-      tgt = stance && carrierPos
-        ? offBallStanceTarget(myMan, carrierPos, dist, stance, hoop)
-        : manTarget(myMan, dist, hoop);
-    }
+      const ball = pos[ballCarrier];
+      return stance && ball
+        ? offBallStanceTarget(man, ball, dist, stance, hoop)
+        : manTarget(man, dist, hoop);
+    };
+    const tgt = markAt(off);
     if (tgt) {
       tracking.add(dId);
-      // Une aide partielle laisse le défenseur suivre la coupe. Interpoler
-      // le décalage d'aide de chaque étape évite de viser subitement le
-      // porteur et de perdre l'homme marqué lors d'un changement de rôle.
-      if (segment && !chasers && (start?.helpAim || slot.helpAim)) {
-        const mark = tgt;
-        const aided = (pose: ComputedDefense[DefenderId] | undefined) => pose?.helpAim ? {
-          x: mark.x + (pose.helpAim.x - mark.x) * pose.helpFactor,
-          y: mark.y + (pose.helpAim.y - mark.y) * pose.helpFactor,
-        } : mark;
-        const a = aided(start);
-        const b = aided(slot);
-        tgt = { x: a.x + (b.x - a.x) * segment.progress, y: a.y + (b.y - a.y) * segment.progress };
+      // Le moteur d'étape décide où le défenseur commence et finit (aide,
+      // déni, flottement, retard). On reproduit la course de son homme et on
+      // interpole l'écart entre sa vraie place et la place de marquage : le
+      // trajet passe exactement par les deux positions d'étape, quel que
+      // soit son rôle. Viser la place de marquage nue déplaçait le joueur de
+      // plusieurs mètres à chaque borne.
+      const markA = segment && start ? markAt(state.steps[idxA].off) : null;
+      const markB = segment ? markAt(state.steps[idxB].off) : null;
+      if (segment && start && markA && markB) {
+        const k = segment.progress(dId);
+        const end = segment.end[dId];
+        tgt.x += (start.x - markA.x) * (1 - k) + (end.x - markB.x) * k;
+        tgt.y += (start.y - markA.y) * (1 - k) + (end.y - markB.y) * k;
       }
       // Pas d'arrondi ici : la position est consommée par l'interpolation
       // de frame qui peut faire varier la position continûment. Un round

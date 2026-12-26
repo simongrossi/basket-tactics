@@ -5,8 +5,8 @@ import { TEMPLATES } from '@/lib/data/templates';
 import { loadTemplate } from '@/lib/state/transforms/coreTransforms';
 import { fullStepToSeconds } from '@/lib/logic/timecode';
 import { resolveTimelineFrame } from '../frameResolver';
+import { ATTACKER_ACCEL_MPS2, ATTACKER_BRAKE_MPS2 } from '../attackerMotion';
 import {
-  ATTACKER_IDLE_ACCEL_MPS2,
   ATTACKER_SPRINT_MAX_MPS,
   DEFENDER_ACCEL_MPS2,
   DEFENDER_BACKPEDAL_MAX_MPS,
@@ -15,7 +15,6 @@ import {
   DEFENDER_SPRINT_MAX_MPS,
   defenderSpeedCapMps,
   kinematicMaxStepPx,
-  restToRestProgress,
 } from '../kinematicLimits';
 
 describe('kinematicMaxStepPx', () => {
@@ -83,35 +82,6 @@ describe('defenderSpeedCapMps', () => {
   });
 });
 
-describe('restToRestProgress', () => {
-  const base = { distM: 4, durationSec: 2, accelMps2: 4 };
-  it('sans arrêt de part ni d’autre : identité', () => {
-    expect(restToRestProgress({ ...base, localT: 0.3, startsFromRest: false, stopsAtEnd: false })).toBe(0.3);
-  });
-  it('monotone, borné, bornes respectées', () => {
-    let last = 0;
-    for (let i = 0; i <= 100; i++) {
-      const p = restToRestProgress({ ...base, localT: i / 100, startsFromRest: true, stopsAtEnd: true });
-      expect(p).toBeGreaterThanOrEqual(last - 1e-9);
-      last = p;
-    }
-    expect(restToRestProgress({ ...base, localT: 0, startsFromRest: true, stopsAtEnd: true })).toBe(0);
-    expect(restToRestProgress({ ...base, localT: 1, startsFromRest: true, stopsAtEnd: true })).toBeCloseTo(1, 9);
-  });
-  it('départ arrêté : vitesse initiale nulle, accélération ≤ a quand la durée le permet', () => {
-    const n = 400;
-    const pos = (i: number) => base.distM * restToRestProgress({
-      ...base, localT: i / n, startsFromRest: true, stopsAtEnd: true,
-    });
-    const dt = base.durationSec / n;
-    for (let i = 1; i < n; i++) {
-      const acc = (pos(i + 1) - 2 * pos(i) + pos(i - 1)) / (dt * dt);
-      expect(Math.abs(acc)).toBeLessThanOrEqual(base.accelMps2 + 1e-6);
-    }
-    expect((pos(1) - pos(0)) / dt).toBeLessThan(0.05);
-  });
-});
-
 describe('cinématique physique en lecture (profil réaliste)', () => {
   function isolatedRun(positions: number[], duration: number) {
     const state = makeInitialState();
@@ -151,10 +121,12 @@ describe('cinématique physique en lecture (profil réaliste)', () => {
       }
     }
     const x = (tick: number) => resolveTimelineFrame(state, tick / 60)!.off.O1.x;
-    const firstStride = 0.5 * ATTACKER_IDLE_ACCEL_MPS2 * PX_PER_M * (2 / 60) ** 2;
+    const stride = (accel: number) => 0.5 * accel * PX_PER_M * (2 / 60) ** 2;
     expect(x(60)).toBeCloseTo(220, 6);
-    expect(x(60) - x(59)).toBeCloseTo(firstStride, 6);
-    expect(x(60) - x(61)).toBeCloseTo(firstStride, 6);
+    // Arrêt puis départ, chacun à sa propre limite physique.
+    expect(x(60) - x(59)).toBeCloseTo(stride(ATTACKER_BRAKE_MPS2), 6);
+    expect(x(60) - x(61)).toBeGreaterThan(0);
+    expect(x(60) - x(61)).toBeLessThanOrEqual(stride(ATTACKER_ACCEL_MPS2) + 1e-6);
     expect(x(120)).toBeCloseTo(100, 6);
   });
 
@@ -162,7 +134,9 @@ describe('cinématique physique en lecture (profil réaliste)', () => {
     const state = isolatedRun([100, 220, 340], 2);
     const x = (tick: number) => resolveTimelineFrame(state, tick / 60)!.off.O1.x;
     expect(x(60) - x(59)).toBeGreaterThan(2);
-    expect(x(61) - x(60)).toBeCloseTo(x(60) - x(59), 6);
+    // La vitesse ne change à la borne que de ce qu'un appui permet.
+    const maxChange = ATTACKER_BRAKE_MPS2 * PX_PER_M * (2 / 60) ** 2;
+    expect(Math.abs((x(61) - x(60)) - (x(60) - x(59)))).toBeLessThanOrEqual(maxChange);
   });
 
   it('la pose d’un écran lointain attend le dernier appui et reste fixe ensuite', () => {
@@ -171,16 +145,25 @@ describe('cinématique physique en lecture (profil réaliste)', () => {
     state.steps[0].annotations = [{
       type: 'screen', fromId: 'O1', from: state.steps[0].off.O1, to: state.steps[1].off.O1,
     }];
+    let setSince: number | undefined;
     let prev = resolveTimelineFrame(state, 0)!;
     for (let tick = 1; tick < 60; tick++) {
       const frame = resolveTimelineFrame(state, tick / 60)!;
       const x = frame.off.O1.x;
       expect(x - prev.off.O1.x).toBeGreaterThanOrEqual(0);
       expect(x - prev.off.O1.x).toBeLessThanOrEqual(9 + 1e-6);
-      expect(frame.attackerIsScreening.O1).toBe(tick >= 34);
-      if (tick >= 34) expect(frame.off.O1).toEqual(state.steps[1].off.O1);
+      // Il freine jusqu'à sa place : posé seulement une fois arrivé, et il
+      // ne bouge plus jusqu'à la fin de l'étape.
+      if (frame.attackerIsScreening.O1) {
+        setSince ??= tick;
+        expect(frame.off.O1).toEqual(state.steps[1].off.O1);
+      } else {
+        expect(setSince).toBeUndefined();
+      }
       prev = frame;
     }
+    expect(setSince).toBeGreaterThan(34);
+    expect(setSince).toBeLessThanOrEqual(56);
   });
 
   it.each([['pnr-central', 'O5'], ['pnr-wing', 'O4'], ['spain-pnr', 'O5']] as const)(

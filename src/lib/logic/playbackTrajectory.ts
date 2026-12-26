@@ -9,7 +9,7 @@ import {
 } from './velocityProfile';
 import { pxToMeters, metersToPx } from '../data/physics';
 
-const SCREEN_SET_FRACTION = 0.35;
+export const SCREEN_SET_FRACTION = 0.35;
 
 /**
  * Tolérance pour détecter une annotation de mouvement « périmée » placée sur
@@ -26,7 +26,7 @@ const SCREEN_SET_FRACTION = 0.35;
  */
 export const ANNOTATION_STALE_TO_TOLERANCE_PX = 2;
 
-function annotationPolyline(ann: Annotation): Point[] {
+export function annotationPolyline(ann: Annotation): Point[] {
   return ann.waypoints && ann.waypoints.length > 0
     ? [ann.from, ...ann.waypoints, ann.to]
     : [ann.from, ann.to];
@@ -50,7 +50,7 @@ function findMovementAnnotations(step: Step, playerId: AttackerId): Annotation[]
   );
 }
 
-function movementPriority(type: AnnotationType): number {
+export function movementPriority(type: AnnotationType): number {
   if (type === 'screen') return 3;
   if (type === 'dribble') return 2;
   if (type === 'cut') return 1;
@@ -59,6 +59,67 @@ function movementPriority(type: AnnotationType): number {
 
 function lerp(a: Point, b: Point, t: number): Point {
   return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+}
+
+/** Dérive centrifuge : l'élan porte le joueur vers l'extérieur du virage. */
+export function driftOutward(
+  path: Point[], s: number, at: Point, durationSec = 2, momentum = 0.15,
+): Point {
+  const eps = 0.02;
+  const p0 = samplePolyline(path, Math.max(0, s - eps));
+  const p2 = samplePolyline(path, Math.min(1, s + eps));
+  const len1 = Math.hypot(at.x - p0.x, at.y - p0.y);
+  const len2 = Math.hypot(p2.x - at.x, p2.y - at.y);
+  if (len1 <= 1e-3 || len2 <= 1e-3) return at;
+  const dx = (p2.x - at.x) / len2 - (at.x - p0.x) / len1;
+  const dy = (p2.y - at.y) / len2 - (at.y - p0.y) / len1;
+  const speed = pxToMeters(polylineLength(path)) / durationSec;
+  // 4·s·(1 − s) : nulle aux extrémités, maximale à mi-course.
+  const k = momentum * speed * speed * s * (1 - s) * 4;
+  return { x: at.x - metersToPx(k * dx), y: at.y - metersToPx(k * dy) };
+}
+
+export interface MovementCandidate { ann: Annotation; absStart: number; absEnd: number }
+
+/** Annotations de mouvement du joueur actives pendant la transition
+ *  `stepIdx → stepIdx + 1` (bornes en unités d'étape absolues). */
+export function movementCandidates(
+  steps: Step[],
+  stepIdx: number,
+  playerId: AttackerId,
+  getStepDurationSec?: (idx: number) => number,
+): MovementCandidate[] {
+  const candidates: MovementCandidate[] = [];
+  const segmentStart = steps[stepIdx].off[playerId];
+  for (const checkIdx of [stepIdx, stepIdx + 1]) {
+    if (checkIdx < 0 || checkIdx >= steps.length) continue;
+    for (const a of findMovementAnnotations(steps[checkIdx], playerId)) {
+      // B.4 — résolution unifiée des bornes temporelles. Sans
+      // getStepDurationSec → fallback fractions legacy.
+      const stepDurSec = getStepDurationSec ? getStepDurationSec(checkIdx) : 1;
+      const { tStart: tSraw, tEnd: tEraw } = resolveAnnotationTiming(a, stepDurSec);
+      const absStart = checkIdx + tSraw;
+      const absEnd = checkIdx + tEraw;
+      // Ne garder que si la fenêtre chevauche la transition courante [stepIdx, stepIdx+1]
+      if (absEnd <= stepIdx || absStart >= stepIdx + 1) continue;
+      // Filtre cohérence : annotation périmée placée sur le step de
+      // destination du déplacement (convention de plusieurs générateurs).
+      // Si le joueur est déjà à `ann.to` ET que `ann.from` est ailleurs,
+      // l'annotation décrit un mouvement déjà effectué — la re-jouer
+      // produirait un rubber-band. Voir `ANNOTATION_STALE_TO_TOLERANCE_PX`.
+      if (segmentStart) {
+        const dToX = a.to.x - segmentStart.x;
+        const dToY = a.to.y - segmentStart.y;
+        const dFromX = a.from.x - segmentStart.x;
+        const dFromY = a.from.y - segmentStart.y;
+        const atTo = Math.hypot(dToX, dToY) <= ANNOTATION_STALE_TO_TOLERANCE_PX;
+        const fromMatch = Math.hypot(dFromX, dFromY) <= ANNOTATION_STALE_TO_TOLERANCE_PX;
+        if (atTo && !fromMatch) continue;
+      }
+      candidates.push({ ann: a, absStart, absEnd });
+    }
+  }
+  return candidates;
 }
 
 /**
@@ -99,23 +160,10 @@ export interface PlaybackVelocityProfileOptions {
   /** Phy.O V3 V4 — Active le boost post-feinte (lecture proactive). */
   postFeinteBoost?: boolean;
   durationSec?: number;
-  /** Distance maximale sur toute la transition. Le poseur doit disposer
-   *  du temps de rejoindre son point avant d'y fixer ses appuis. */
-  screenTravelBudgetPx?: number;
   accelerationEnabled?: boolean;
   acceleration?: number;
   momentumEnabled?: boolean;
   momentum?: number;
-  /** Cinématique physique — remap temporel d'un déplacement rectiligne
-   *  (idle sans annotation, cut / dribble sans waypoints) : départ / arrêt
-   *  progressifs. `window` = bornes du mouvement en fraction du segment. */
-  straightProgress?: (
-    id: AttackerId,
-    t01: number,
-    from: Point,
-    to: Point,
-    window: { start: number; end: number },
-  ) => number;
 }
 
 /** Cache de profils par annotation × tier. Évite de re-construire le profil
@@ -213,46 +261,11 @@ export function attackerTrajectoryAt(
   // dans la transition courante). On choisit celle dont la fenêtre temporelle
   // contient le globalT courant.
   const globalT = stepIdx + Math.max(0, Math.min(1, localT));
-  type Candidate = { ann: Annotation; absStart: number; absEnd: number };
-  const candidates: Candidate[] = [];
-  const segmentStart = cur.off[playerId];
-  for (const checkIdx of [stepIdx, stepIdx + 1]) {
-    if (checkIdx < 0 || checkIdx >= steps.length) continue;
-    for (const a of findMovementAnnotations(steps[checkIdx], playerId)) {
-      // B.4 — résolution unifiée des bornes temporelles. Sans
-      // getStepDurationSec → fallback fractions legacy.
-      const stepDurSec = getStepDurationSec ? getStepDurationSec(checkIdx) : 1;
-      const { tStart: tSraw, tEnd: tEraw } = resolveAnnotationTiming(a, stepDurSec);
-      const absStart = checkIdx + tSraw;
-      const absEnd = checkIdx + tEraw;
-      // Ne garder que si la fenêtre chevauche la transition courante [stepIdx, stepIdx+1]
-      if (absEnd <= stepIdx || absStart >= stepIdx + 1) continue;
-      // Filtre cohérence : annotation périmée placée sur le step de
-      // destination du déplacement (convention de plusieurs générateurs).
-      // Si le joueur est déjà à `ann.to` ET que `ann.from` est ailleurs,
-      // l'annotation décrit un mouvement déjà effectué — la re-jouer
-      // produirait un rubber-band. Voir `ANNOTATION_STALE_TO_TOLERANCE_PX`.
-      if (segmentStart) {
-        const dToX = a.to.x - segmentStart.x;
-        const dToY = a.to.y - segmentStart.y;
-        const dFromX = a.from.x - segmentStart.x;
-        const dFromY = a.from.y - segmentStart.y;
-        const atTo = Math.hypot(dToX, dToY) <= ANNOTATION_STALE_TO_TOLERANCE_PX;
-        const fromMatch = Math.hypot(dFromX, dFromY) <= ANNOTATION_STALE_TO_TOLERANCE_PX;
-        if (atTo && !fromMatch) continue;
-      }
-      candidates.push({ ann: a, absStart, absEnd });
-    }
-  }
+  type Candidate = MovementCandidate;
+  const candidates = movementCandidates(steps, stepIdx, playerId, getStepDurationSec);
 
-  const idleT = (): number => {
-    const clampedT = Math.max(0, Math.min(1, localT));
-    return velocityProfileOptions?.straightProgress?.(
-      playerId, clampedT, idleStart, idleEnd ?? idleStart, { start: 0, end: 1 },
-    ) ?? clampedT;
-  };
   if (candidates.length === 0) {
-    const p = idleT();
+    const p = Math.max(0, Math.min(1, localT));
     return { position: idleAt(p), movementType: 'idle', isScreening: false,
       route: { path: [idleStart, idleEnd ?? idleStart], progress: p } };
   }
@@ -287,13 +300,6 @@ export function attackerTrajectoryAt(
   if (ann.sprint) {
     actionT = actionT >= 0.6 ? 1.0 : actionT / 0.6;
   }
-  const straightT = (): number => velocityProfileOptions?.straightProgress && !ann.sprint
-    ? velocityProfileOptions.straightProgress(playerId, actionT, ann.from, ann.to, {
-        start: chosen.absStart - stepIdx,
-        end: chosen.absEnd - stepIdx,
-      })
-    : actionT;
-
   const hasWaypoints = !!ann.waypoints && ann.waypoints.length > 0;
   if (ann.type === 'cut') {
     let position: Point;
@@ -333,55 +339,11 @@ export function attackerTrajectoryAt(
       routeProgress = s;
       position = samplePolyline(path, s);
 
-      // Moment/Centrifugal Drift
       if (velocityProfileOptions?.momentumEnabled) {
-        const eps = 0.02;
-        const sPrev = Math.max(0, s - eps);
-        const sNext = Math.min(1, s + eps);
-        const p0 = samplePolyline(path, sPrev);
-        const p1 = position;
-        const p2 = samplePolyline(path, sNext);
-
-        const dx1 = p1.x - p0.x;
-        const dy1 = p1.y - p0.y;
-        const len1 = Math.hypot(dx1, dy1);
-
-        const dx2 = p2.x - p1.x;
-        const dy2 = p2.y - p1.y;
-        const len2 = Math.hypot(dx2, dy2);
-
-        if (len1 > 1e-3 && len2 > 1e-3) {
-          const u1x = dx1 / len1;
-          const u1y = dy1 / len1;
-          const u2x = dx2 / len2;
-          const u2y = dy2 / len2;
-
-          const dx = u2x - u1x;
-          const dy = u2y - u1y;
-
-          // Outward drift
-          const driftDirX = -dx;
-          const driftDirY = -dy;
-
-          const lengthM = pxToMeters(polylineLength(path));
-          const duration = velocityProfileOptions.durationSec ?? 2.0;
-          const vReal = lengthM / duration;
-          const vReal2 = vReal * vReal;
-
-          // s * (1 - s) * 4 to normalize max damping to 1.0 at s=0.5
-          const damping = s * (1 - s) * 4;
-
-          const coeff = velocityProfileOptions.momentum ?? 0.15;
-          const driftM_x = coeff * driftDirX * vReal2 * damping;
-          const driftM_y = coeff * driftDirY * vReal2 * damping;
-
-          position.x += metersToPx(driftM_x);
-          position.y += metersToPx(driftM_y);
-        }
+        position = driftOutward(path, s, position, velocityProfileOptions.durationSec, velocityProfileOptions.momentum);
       }
     } else {
-      routeProgress = straightT();
-      position = lerp(ann.from, ann.to, routeProgress);
+      position = lerp(ann.from, ann.to, actionT);
     }
     return { position, movementType: 'cut', isScreening: false, route: { path: routePath, progress: routeProgress } };
   }
@@ -412,67 +374,17 @@ export function attackerTrajectoryAt(
       routeProgress = s;
       position = samplePolyline(path, s);
 
-      // Moment/Centrifugal Drift
       if (velocityProfileOptions?.momentumEnabled) {
-        const eps = 0.02;
-        const sPrev = Math.max(0, s - eps);
-        const sNext = Math.min(1, s + eps);
-        const p0 = samplePolyline(path, sPrev);
-        const p1 = position;
-        const p2 = samplePolyline(path, sNext);
-
-        const dx1 = p1.x - p0.x;
-        const dy1 = p1.y - p0.y;
-        const len1 = Math.hypot(dx1, dy1);
-
-        const dx2 = p2.x - p1.x;
-        const dy2 = p2.y - p1.y;
-        const len2 = Math.hypot(dx2, dy2);
-
-        if (len1 > 1e-3 && len2 > 1e-3) {
-          const u1x = dx1 / len1;
-          const u1y = dy1 / len1;
-          const u2x = dx2 / len2;
-          const u2y = dy2 / len2;
-
-          const dx = u2x - u1x;
-          const dy = u2y - u1y;
-
-          // Outward drift
-          const driftDirX = -dx;
-          const driftDirY = -dy;
-
-          const lengthM = pxToMeters(polylineLength(path));
-          const duration = velocityProfileOptions.durationSec ?? 2.0;
-          const vReal = lengthM / duration;
-          const vReal2 = vReal * vReal;
-
-          // s * (1 - s) * 4 to normalize max damping to 1.0 at s=0.5
-          const damping = s * (1 - s) * 4;
-
-          const coeff = velocityProfileOptions.momentum ?? 0.15;
-          const driftM_x = coeff * driftDirX * vReal2 * damping;
-          const driftM_y = coeff * driftDirY * vReal2 * damping;
-
-          position.x += metersToPx(driftM_x);
-          position.y += metersToPx(driftM_y);
-        }
+        position = driftOutward(path, s, position, velocityProfileOptions.durationSec, velocityProfileOptions.momentum);
       }
     } else {
-      routeProgress = straightT();
-      position = lerp(ann.from, ann.to, routeProgress);
+      position = lerp(ann.from, ann.to, actionT);
     }
     return { position, movementType: 'dribble', isScreening: false, route: { path: routePath, progress: routeProgress } };
   }
   if (ann.type === 'screen') {
     const path = annotationPolyline(ann);
-    const budget = velocityProfileOptions?.screenTravelBudgetPx;
-    const span = (chosen.absEnd - chosen.absStart) * (ann.sprint ? 0.6 : 1);
-    // Garder le timing habituel si le point est accessible. Sur une longue
-    // course, prolonger l'approche plutôt que téléporter le poseur à 35 %.
-    const moveT = budget && span > 0
-      ? Math.max(0, globalT - chosen.absStart) / Math.max(SCREEN_SET_FRACTION * span, polylineLength(path) / budget)
-      : actionT / SCREEN_SET_FRACTION;
+    const moveT = actionT / SCREEN_SET_FRACTION;
     if (moveT < 1) {
       const position = hasWaypoints
         ? samplePolyline(path, moveT)

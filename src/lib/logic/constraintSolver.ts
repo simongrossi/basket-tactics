@@ -199,15 +199,38 @@ export function solveMovingEntityCollisions<Id extends string>(params: {
         iterations: 64, fallbackDirection: entities[i].fallbackDirection,
       }).point;
       if (accepted.some(o => distanceSquared(point, o.center) < (defaultMinDist - 0.0001) ** 2)) {
-        // A radial projection can cycle in a closed cluster. This finite escape
-        // is reserved for malformed/infeasible frames, never normal contacts.
-        point = { x: Math.max(...accepted.map(o => o.center.x)) + defaultMinDist, y: point.y };
+        // A radial projection can cycle in a closed cluster. Take the nearest
+        // free spot instead: sending the player past the whole group moved him
+        // several metres in one frame.
+        point = nearestFreePoint(points[i], accepted.map(o => o.center), defaultMinDist);
       }
       points[i] = point;
       accepted.push({ center: point });
     }
   }
   return Object.fromEntries(entities.map((e, i) => [e.id, points[i]])) as Partial<Record<Id, Point>>;
+}
+
+/** Closest point at `minDist` or more from every center. The optimum lies on
+ * one circle (radial projection) or where two circles cross. */
+function nearestFreePoint(from: Point, centers: Point[], minDist: number): Point {
+  const r = minDist + 0.001;
+  const candidates: Point[] = [];
+  centers.forEach((c, i) => {
+    const dir = normalizeVector({ x: from.x - c.x, y: from.y - c.y }) ?? { x: 1, y: 0 };
+    candidates.push({ x: c.x + dir.x * r, y: c.y + dir.y * r });
+    for (const o of centers.slice(i + 1)) {
+      const d = Math.hypot(o.x - c.x, o.y - c.y);
+      if (d < 1e-6 || d > 2 * r) continue;
+      const h = Math.sqrt(r * r - (d * d) / 4);
+      const n = { x: -(o.y - c.y) / d, y: (o.x - c.x) / d };
+      const mid = { x: (c.x + o.x) / 2, y: (c.y + o.y) / 2 };
+      candidates.push({ x: mid.x + n.x * h, y: mid.y + n.y * h }, { x: mid.x - n.x * h, y: mid.y - n.y * h });
+    }
+  });
+  const free = candidates.filter((p) => centers.every((c) => distanceSquared(p, c) >= (minDist - 0.0001) ** 2));
+  free.sort((a, b) => distanceSquared(a, from) - distanceSquared(b, from));
+  return free[0] ?? { x: Math.max(...centers.map((c) => c.x)) + minDist, y: from.y };
 }
 
 function projectObstacle(
