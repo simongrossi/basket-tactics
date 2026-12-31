@@ -1196,6 +1196,250 @@ const ANTI_ZONE_GAP_212: Template = {
 };
 
 // ============================================================
+// 9. ATTAQUE DE ZONE 1-3-1 — DOUBLE COIN (CORNER OVERLOAD)
+// ============================================================
+//
+// Principe : l'ancre basse de la 1-3-1 doit couvrir à elle seule les
+// deux coins. On place un tireur dans CHAQUE coin (O3 droite, O4 gauche),
+// on engage à droite puis on enchaîne skip pass ou flash au poste haut.
+// ------------------------------------------------------------
+
+const c131Setup: AttackerPositions = {
+  O1: { x: 300, y: 395 }, // meneur en tête
+  O2: { x: 480, y: 280 }, // aile droite
+  O3: { x: 545, y: 105 }, // tireur coin droit
+  O4: { x: 55, y: 105 },  // tireur coin gauche (opposé à l'ancre !)
+  O5: { x: 255, y: 225 }, // pivot au coude gauche (relais high post)
+};
+
+const c131Right: AttackerPositions = {
+  ...c131Setup,
+  O3: { x: 545, y: 90 },  // O3 attire l'ancre basse dans le coin droit
+  O5: { x: 300, y: 235 }, // O5 flash plein axe au nail
+};
+
+const c131High: AttackerPositions = {
+  ...c131Right,
+  O5: { x: 300, y: 225 }, // O3 ressort à O5 au poste haut (l'ancre est coincée à droite !)
+};
+
+const c131Skip: AttackerPositions = {
+  ...c131High,
+  O4: { x: 55, y: 90 },   // passe laser O5 → O4 grand ouvert au coin gauche !
+};
+
+const ANTI_ZONE_CORNERS_131: Template = {
+  id: 'az-corners-131',
+  name: 'Anti-zone 1-3-1 — Double coin',
+  tags: ['anti-zone', 'zone', 'zone-1-3-1', 'shooter', 'lecture'],
+  description:
+    "Exploitation directe du seul défenseur bas de la zone 1-3-1 : deux tireurs postés dans les deux " +
+    "coins. On fixe l'ancre au coin droit O3, relais rapide au nail O5 puis passe au coin opposé O4.",
+  defenseSystem: 'zone',
+  zoneType: 'zone-1-3-1',
+  defenseInitial: getZoneInitialPositions('zone-1-3-1'),
+  scriptedActions: [
+    {
+      kind: 'offensive',
+      id: 'az-c131-1',
+      type: 'pass',
+      params: { from: 'O1', to: 'O2' },
+      label: 'Passe à l’aile droite',
+    },
+    {
+      kind: 'offensive',
+      id: 'az-c131-2',
+      type: 'pass',
+      params: { from: 'O2', to: 'O3' },
+      label: 'Fixer l’ancre au coin droit',
+    },
+    {
+      kind: 'offensive',
+      id: 'az-c131-3',
+      type: 'pass',
+      params: { from: 'O3', to: 'O5' },
+      label: 'Relais rapide au poste haut O5',
+    },
+    {
+      kind: 'offensive',
+      id: 'az-c131-4',
+      type: 'kick-out',
+      params: { from: 'O5', to: 'O4' },
+      label: 'Skip pass au coin opposé O4',
+    },
+    {
+      kind: 'offensive',
+      id: 'az-c131-5',
+      type: 'shoot',
+      params: { shooter: 'O4' },
+      label: 'Tir 3 points coin opposé',
+    },
+  ],
+  scenarioBranches: [
+    {
+      id: 'az-c131-b1',
+      label: "Si l'ancre reste au milieu (coin droit ouvert)",
+      divergeAfterActionId: 'az-c131-2',
+      actions: [
+        {
+          kind: 'offensive',
+          id: 'az-c131-b1-1',
+          type: 'shoot',
+          params: { shooter: 'O3' },
+          label: 'Tir immédiat 3pts coin droit',
+        },
+      ],
+    },
+  ],
+  steps: [
+    { label: 'Setup Double coin face à la 1-3-1', off: c131Setup, ballCarrier: 'O1', annotations: [] },
+    {
+      label: 'O1 → O2 puis O3 pour aspirer l’ancre basse à droite',
+      off: c131Right,
+      ballCarrier: 'O3',
+      annotations: [
+        { type: 'pass', fromId: 'O1', toId: 'O3', from: c131Setup.O1, to: c131Right.O3 } as Annotation,
+        { type: 'cut', fromId: 'O5', toId: null, from: c131Setup.O5, to: c131Right.O5 } as Annotation,
+      ],
+    },
+    {
+      label: 'Relais O3 → O5 au nail (l’ancre est piégée à droite)',
+      off: c131High,
+      ballCarrier: 'O5',
+      annotations: [
+        { type: 'pass', fromId: 'O3', toId: 'O5', from: c131Right.O3, to: c131High.O5 } as Annotation,
+      ],
+    },
+    {
+      label: 'Passe O5 → O4 grand ouvert au coin gauche',
+      off: c131Skip,
+      ballCarrier: 'O4',
+      annotations: [
+        { type: 'pass', fromId: 'O5', toId: 'O4', from: c131High.O5, to: c131Skip.O4 } as Annotation,
+      ],
+    },
+  ],
+};
+
+// ============================================================
+// 10. ATTAQUE DE ZONE 3-2 — POSTE HAUT & HIGH-LOW
+// ============================================================
+//
+// Principe : percer derrière le rideau de 3 extérieurs de la 3-2
+// avec un flash d'O5 à la ligne des lancers francs, puis jouer le
+// high-low sur O4 qui scelle l'un des deux seuls intérieurs bas.
+// ------------------------------------------------------------
+
+const h32Setup: AttackerPositions = {
+  O1: { x: 300, y: 395 }, // meneur en tête
+  O2: { x: 485, y: 275 }, // aile droite
+  O3: { x: 115, y: 275 }, // aile gauche
+  O4: { x: 225, y: 120 }, // poste bas gauche (futur plongeur high-low)
+  O5: { x: 380, y: 125 }, // poste bas droit (va flasher au nail)
+};
+
+const h32Flash: AttackerPositions = {
+  ...h32Setup,
+  O5: { x: 305, y: 235 }, // O5 flash derrière les 3 extérieurs de la 3-2
+};
+
+const h32Seal: AttackerPositions = {
+  ...h32Flash,
+  O4: { x: 275, y: 100 }, // O4 scelle au cœur de la ligne de 2 défenseurs bas
+};
+
+const h32Lob: AttackerPositions = {
+  ...h32Seal,
+  O4: { x: 295, y: 95 },  // passe high-low O5 → O4 sous le cercle
+};
+
+const ANTI_ZONE_HIGHPOST_32: Template = {
+  id: 'az-highpost-32',
+  name: 'Anti-zone 3-2 — Poste haut & High-Low',
+  tags: ['anti-zone', 'zone', 'zone-3-2', 'high-low', 'lecture'],
+  description:
+    "Attaque axiale contre la zone 3-2 : O5 flash derrière les 3 extérieurs à la ligne des lancers " +
+    "francs, reçoit d'O1 puis sert O4 en high-low dans l'intervalle des deux seuls défenseurs bas.",
+  defenseSystem: 'zone',
+  zoneType: 'zone-3-2',
+  defenseInitial: getZoneInitialPositions('zone-3-2'),
+  scriptedActions: [
+    {
+      kind: 'offensive',
+      id: 'az-h32-1',
+      type: 'flash-cut',
+      params: { cutter: 'O5', targetZone: 'nail' },
+      label: 'O5 flash derrière la ligne de 3',
+    },
+    {
+      kind: 'offensive',
+      id: 'az-h32-2',
+      type: 'pass',
+      params: { from: 'O1', to: 'O5' },
+      label: 'Entrée O1 → O5 au nail',
+    },
+    {
+      kind: 'offensive',
+      id: 'az-h32-3',
+      type: 'high-low-action',
+      params: { from: 'O5', to: 'O4' },
+      label: 'Passe High-Low O5 → O4',
+    },
+    {
+      kind: 'offensive',
+      id: 'az-h32-4',
+      type: 'shoot',
+      params: { shooter: 'O4' },
+      label: 'Finition au cercle',
+    },
+  ],
+  scenarioBranches: [
+    {
+      id: 'az-h32-b1',
+      label: 'Si les deux bas ferment sur O4',
+      divergeAfterActionId: 'az-h32-2',
+      actions: [
+        {
+          kind: 'offensive',
+          id: 'az-h32-b1-1',
+          type: 'shoot',
+          params: { shooter: 'O5' },
+          label: 'Tir ouvert ligne des lancers francs',
+        },
+      ],
+    },
+  ],
+  steps: [
+    { label: 'Setup High-Low face à la 3-2', off: h32Setup, ballCarrier: 'O1', annotations: [] },
+    {
+      label: 'O5 flash au nail derrière le rideau de 3',
+      off: h32Flash,
+      ballCarrier: 'O1',
+      annotations: [
+        { type: 'cut', fromId: 'O5', toId: null, from: h32Setup.O5, to: h32Flash.O5 } as Annotation,
+      ],
+    },
+    {
+      label: 'Entrée O1 → O5, O4 scelle au cœur de la ligne basse',
+      off: h32Seal,
+      ballCarrier: 'O5',
+      annotations: [
+        { type: 'pass', fromId: 'O1', toId: 'O5', from: h32Flash.O1, to: h32Seal.O5 } as Annotation,
+        { type: 'cut', fromId: 'O4', toId: null, from: h32Flash.O4, to: h32Seal.O4 } as Annotation,
+      ],
+    },
+    {
+      label: 'Passe High-Low O5 → O4 pour layup',
+      off: h32Lob,
+      ballCarrier: 'O4',
+      annotations: [
+        { type: 'pass', fromId: 'O5', toId: 'O4', from: h32Seal.O5, to: h32Lob.O4 } as Annotation,
+      ],
+    },
+  ],
+};
+
+// ============================================================
 // EXPORT
 // ============================================================
 
@@ -1208,4 +1452,6 @@ export const ANTI_ZONE_TEMPLATES: Template[] = [
   ANTI_ZONE_MATCHUP_CUT,
   ANTI_ZONE_RUNNER_23,
   ANTI_ZONE_GAP_212,
+  ANTI_ZONE_CORNERS_131,
+  ANTI_ZONE_HIGHPOST_32,
 ];

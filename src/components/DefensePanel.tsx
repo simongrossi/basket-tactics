@@ -141,8 +141,8 @@ export function DefensePanel(props: DefensePanelProps) {
       )}
 
       <div style={{ marginBottom: 10 }}>
-        {/* Preset officiel (uniquement en mode individuelle — choix Q4) */}
-        {isMan && (
+        {/* Presets officiels (individuelle + zones) */}
+        {(isMan || state.defenseSystem === 'zone') && (
           <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
             <span style={{ fontSize: 10, color: '#cbd5e1', flex: '0 0 48px' }}>Style</span>
             <select
@@ -158,14 +158,23 @@ export function DefensePanel(props: DefensePanelProps) {
               }}
               style={{ flex: '1 1 0%', minWidth: 0, fontSize: 11, padding: '3px 4px' }}
               aria-label="Style de défense"
-              title="Appliquer des consignes cohérentes de pression, d’aide et de défense sur écran"
+              title="Appliquer des consignes cohérentes de pression, d’aide, de zone et de défense sur écran"
             >
               <option value="">Choisir un style…</option>
-              {DEFENSE_PRESETS.map((p) => (
-                <option key={p.id} value={p.id} title={p.description}>
-                  {p.name}
-                </option>
-              ))}
+              <optgroup label="Homme-à-homme">
+                {DEFENSE_PRESETS.filter((p) => p.patch.defenseSystem !== 'zone').map((p) => (
+                  <option key={p.id} value={p.id} title={p.description}>
+                    {p.name}
+                  </option>
+                ))}
+              </optgroup>
+              <optgroup label="Défense de zone">
+                {DEFENSE_PRESETS.filter((p) => p.patch.defenseSystem === 'zone').map((p) => (
+                  <option key={p.id} value={p.id} title={p.description}>
+                    {p.name}
+                  </option>
+                ))}
+              </optgroup>
             </select>
           </div>
         )}

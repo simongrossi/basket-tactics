@@ -1212,6 +1212,265 @@ const SLOB_HORNS_PNR: Template = {
 };
 
 // ============================================================
+// 20. BLOB · 4-FLAT (LIGNE DE 4 BAS — CURL SHOOTER)
+// ============================================================
+const b4Setup: AttackerPositions = {
+  O1: { x: 300, y: 8 },   // passeur ligne de fond
+  O2: { x: 165, y: 125 }, // extérieur gauche de la ligne 4-flat
+  O3: { x: 245, y: 125 }, // intérieur gauche (poseur pindown)
+  O4: { x: 355, y: 125 }, // intérieur droit (poseur pindown)
+  O5: { x: 435, y: 125 }, // extérieur droit (tireur / coupeur)
+};
+
+const b4Split: AttackerPositions = {
+  ...b4Setup,
+  O2: { x: 115, y: 270 }, // O2 lève côté gauche (option sécurité)
+  O3: { x: 265, y: 175 }, // O3 oriente un écran vers l'axe
+  O4: { x: 375, y: 165 }, // O4 bloque pour la sortie d'O5
+  O5: { x: 465, y: 255 }, // O5 jaillit à l'aile droite
+};
+
+const b4Pass: AttackerPositions = {
+  ...b4Split,
+  O5: { x: 475, y: 270 }, // O1 sert O5 ouvert à 3pts à l'aile droite
+};
+
+const BLOB_4_FLAT: Template = {
+  id: 'blob-4-flat',
+  name: 'BLOB · 4-Flat (ligne basse)',
+  tags: ['touche', 'blob', 'flat', 'shooter'],
+  description:
+    "Alignement 4-Flat sur la ligne de fond : éclatement simultané des 4 joueurs, O3 et O4 " +
+    "verrouillent l'intérieur tandis qu'O5 jaillit à l'aile droite pour un tir ouvert.",
+  defenseInitial: defaultDef(b4Setup),
+  steps: [
+    {
+      label: 'Setup 4-Flat',
+      off: b4Setup,
+      ballCarrier: 'O1',
+      annotations: [],
+      context: 'inbound-baseline',
+      manualOverride: true,
+    },
+    {
+      label: 'Éclatement 4-Flat : O4 bloque pour la sortie d’O5',
+      off: b4Split,
+      ballCarrier: 'O1',
+      annotations: [
+        { type: 'cut', fromId: 'O2', toId: null, from: b4Setup.O2, to: b4Split.O2 } as Annotation,
+        { type: 'cut', fromId: 'O3', toId: null, from: b4Setup.O3, to: b4Split.O3 } as Annotation,
+        { type: 'cut', fromId: 'O4', toId: null, from: b4Setup.O4, to: b4Split.O4 } as Annotation,
+        { type: 'screen', fromId: 'O4', toId: 'O5', from: b4Split.O4, to: b4Split.O4 } as Annotation,
+        { type: 'cut', fromId: 'O5', toId: null, from: b4Setup.O5, to: b4Split.O5 } as Annotation,
+      ],
+    },
+    {
+      label: 'Remise en jeu O1 → O5 à l’aile droite',
+      off: b4Pass,
+      ballCarrier: 'O5',
+      annotations: [
+        { type: 'pass', fromId: 'O1', toId: 'O5', from: b4Split.O1, to: b4Pass.O5 } as Annotation,
+      ],
+    },
+  ],
+};
+
+// ============================================================
+// 21. BLOB · DIAMOND LOB (ALLEY-OOP LIGNE DE FOND)
+// ============================================================
+const bdlSetup: AttackerPositions = {
+  O1: { x: 300, y: 8 },   // passeur ligne de fond
+  O2: { x: 300, y: 120 }, // pointe basse du losange
+  O3: { x: 225, y: 190 }, // côté gauche du losange (va poser back screen)
+  O4: { x: 375, y: 190 }, // côté droit du losange
+  O5: { x: 300, y: 265 }, // sommet du losange (cible du lob !)
+};
+
+const bdlScreen: AttackerPositions = {
+  ...bdlSetup,
+  O2: { x: 140, y: 215 }, // O2 dégage vers l'aile gauche (vide la raquette)
+  O3: { x: 285, y: 215 }, // O3 pose le back screen sur le défenseur d'O5
+  O4: { x: 485, y: 245 }, // O4 s'écarte à l'aile droite
+};
+
+const bdlLob: AttackerPositions = {
+  ...bdlScreen,
+  O5: { x: 300, y: 115 }, // O5 plonge libre au cercle pour le lob de O1 !
+};
+
+const BLOB_DIAMOND_LOB: Template = {
+  id: 'blob-diamond-lob',
+  name: 'BLOB · Diamond Lob (alley-oop)',
+  tags: ['touche', 'blob', 'diamond', 'lob', 'ato'],
+  description:
+    "Classique BLOB en losange pour marquer en 1 seconde : O2 et O4 vident les ailes, O3 pose un " +
+    "back screen au sommet libérant O5 pour une passe lobée directe au-dessus du cercle.",
+  defenseInitial: defaultDef(bdlSetup),
+  steps: [
+    {
+      label: 'Setup BLOB Diamond',
+      off: bdlSetup,
+      ballCarrier: 'O1',
+      annotations: [],
+      context: 'inbound-baseline',
+      manualOverride: true,
+    },
+    {
+      label: 'O2 et O4 vident les ailes, O3 pose le back screen',
+      off: bdlScreen,
+      ballCarrier: 'O1',
+      annotations: [
+        { type: 'cut', fromId: 'O2', toId: null, from: bdlSetup.O2, to: bdlScreen.O2 } as Annotation,
+        { type: 'cut', fromId: 'O4', toId: null, from: bdlSetup.O4, to: bdlScreen.O4 } as Annotation,
+        { type: 'cut', fromId: 'O3', toId: null, from: bdlSetup.O3, to: bdlScreen.O3 } as Annotation,
+        { type: 'screen', fromId: 'O3', toId: 'O5', from: bdlScreen.O3, to: bdlScreen.O3 } as Annotation,
+      ],
+    },
+    {
+      label: 'O5 plonge au cercle, lob O1 → O5',
+      off: bdlLob,
+      ballCarrier: 'O5',
+      annotations: [
+        { type: 'cut', fromId: 'O5', toId: null, from: bdlScreen.O5, to: bdlLob.O5 } as Annotation,
+        { type: 'pass', fromId: 'O1', toId: 'O5', from: bdlScreen.O1, to: bdlLob.O5 } as Annotation,
+      ],
+    },
+  ],
+};
+
+// ============================================================
+// 22. SLOB · CHIN BACKDOOR (TOUCHE → BACK SCREEN COUDE)
+// ============================================================
+const scbSetup: AttackerPositions = {
+  O1: { x: 585, y: 245 }, // passeur ligne de touche droite
+  O2: { x: 430, y: 365 }, // arrière receveur en tête droite
+  O3: { x: 245, y: 375 }, // meneur slot gauche (cible du chin back screen !)
+  O4: { x: 80, y: 120 },  // coin gauche
+  O5: { x: 300, y: 240 }, // pivot au nail (poseur du back screen)
+};
+
+const scbIn: AttackerPositions = {
+  ...scbSetup,
+  O2: { x: 430, y: 345 }, // O2 reçoit de O1
+  O1: { x: 525, y: 135 }, // O1 rentre au coin droit
+  O3: { x: 270, y: 300 }, // O3 amorce sa coupe vers le back screen d'O5
+};
+
+const scbCut: AttackerPositions = {
+  ...scbIn,
+  O3: { x: 300, y: 125 }, // O3 plonge libre au cercle sur le chin screen d'O5 !
+};
+
+const SLOB_CHIN_BACKDOOR: Template = {
+  id: 'slob-chin-backdoor',
+  name: 'SLOB · Chin Backdoor',
+  tags: ['touche', 'slob', 'princeton', 'back-screen'],
+  description:
+    "Remise en jeu ligne de touche enchaînée en Princeton Chin : entrée haute sur O2 puis back " +
+    "screen immédiat d'O5 au nail pour lancer O3 seul vers le panier.",
+  defenseInitial: defaultDef(scbSetup),
+  steps: [
+    {
+      label: 'Setup SLOB Chin',
+      off: scbSetup,
+      ballCarrier: 'O1',
+      annotations: [],
+      context: 'inbound-sideline-low',
+      manualOverride: true,
+    },
+    {
+      label: 'Remise O1 → O2, O3 s’engage sur le chin screen d’O5',
+      off: scbIn,
+      ballCarrier: 'O2',
+      annotations: [
+        { type: 'pass', fromId: 'O1', toId: 'O2', from: scbSetup.O1, to: scbIn.O2 } as Annotation,
+        { type: 'cut', fromId: 'O1', toId: null, from: scbSetup.O1, to: scbIn.O1 } as Annotation,
+        { type: 'cut', fromId: 'O3', toId: null, from: scbSetup.O3, to: scbIn.O3 } as Annotation,
+        { type: 'screen', fromId: 'O5', toId: 'O3', from: scbIn.O5, to: scbIn.O5 } as Annotation,
+      ],
+    },
+    {
+      label: 'O3 plonge au panier, passe O2 → O3',
+      off: scbCut,
+      ballCarrier: 'O3',
+      annotations: [
+        { type: 'cut', fromId: 'O3', toId: null, from: scbIn.O3, to: scbCut.O3 } as Annotation,
+        { type: 'pass', fromId: 'O2', toId: 'O3', from: scbIn.O2, to: scbCut.O3 } as Annotation,
+      ],
+    },
+  ],
+};
+
+// ============================================================
+// 23. SLOB · SPAIN PNR (REMISE TOUCHE → STACK PNR)
+// ============================================================
+const sspSetup: AttackerPositions = {
+  O1: { x: 585, y: 245 }, // passeur ligne de touche droite
+  O2: { x: 355, y: 390 }, // meneur receveur en tête
+  O3: { x: 245, y: 225 }, // tireur coude gauche (futur back screen Spain !)
+  O4: { x: 80, y: 120 },  // coin gauche
+  O5: { x: 385, y: 255 }, // pivot coude droit (poseur du ball screen)
+};
+
+const sspIn: AttackerPositions = {
+  ...sspSetup,
+  O1: { x: 530, y: 125 }, // O1 rentre au coin droit
+  O5: { x: 330, y: 325 }, // O5 monte poser le PnR sur O2
+  O3: { x: 275, y: 245 }, // O3 se place en Spain back screener
+};
+
+const sspDrive: AttackerPositions = {
+  ...sspIn,
+  O2: { x: 255, y: 300 }, // O2 attaque à gauche sur le ball screen d'O5
+  O5: { x: 315, y: 155 }, // O5 plonge au cercle protégé par le back screen d'O3
+  O3: { x: 405, y: 345 }, // O3 pop derrière l'arc à 3 points !
+};
+
+const SLOB_SPAIN_PNR: Template = {
+  id: 'slob-spain-pnr',
+  name: 'SLOB · Spain PNR',
+  tags: ['touche', 'slob', 'spain', 'pnr', 'ato'],
+  description:
+    "Remise en jeu ligne de touche directement en Spain PnR : entrée sur O2 en tête, écran porteur " +
+    "d'O5 immédiatement protégé par le back screen d'O3 qui ressort à 3 points.",
+  defenseInitial: defaultDef(sspSetup),
+  steps: [
+    {
+      label: 'Setup SLOB Spain',
+      off: sspSetup,
+      ballCarrier: 'O1',
+      annotations: [],
+      context: 'inbound-sideline-low',
+      manualOverride: true,
+    },
+    {
+      label: 'Remise O1 → O2, O5 pose le PnR et O3 se place en Spain',
+      off: sspIn,
+      ballCarrier: 'O2',
+      forcedScreener: 'O5',
+      annotations: [
+        { type: 'pass', fromId: 'O1', toId: 'O2', from: sspSetup.O1, to: sspIn.O2 } as Annotation,
+        { type: 'cut', fromId: 'O1', toId: null, from: sspSetup.O1, to: sspIn.O1 } as Annotation,
+        { type: 'cut', fromId: 'O5', toId: null, from: sspSetup.O5, to: sspIn.O5 } as Annotation,
+        { type: 'screen', fromId: 'O5', toId: 'O2', from: sspIn.O5, to: sspIn.O5 } as Annotation,
+        { type: 'cut', fromId: 'O3', toId: null, from: sspSetup.O3, to: sspIn.O3 } as Annotation,
+        { type: 'screen', fromId: 'O3', toId: 'O5', from: sspIn.O3, to: sspIn.O3 } as Annotation,
+      ],
+    },
+    {
+      label: 'O2 attaque, O5 roll protégé, O3 pop à 3pts',
+      off: sspDrive,
+      ballCarrier: 'O2',
+      annotations: [
+        { type: 'dribble', fromId: 'O2', toId: null, from: sspIn.O2, to: sspDrive.O2 } as Annotation,
+        { type: 'cut', fromId: 'O5', toId: null, from: sspIn.O5, to: sspDrive.O5 } as Annotation,
+        { type: 'cut', fromId: 'O3', toId: null, from: sspIn.O3, to: sspDrive.O3 } as Annotation,
+      ],
+    },
+  ],
+};
+
+// ============================================================
 // Liste exportée — agrégée dans CLASSIC_TEMPLATES de templates.ts
 // ============================================================
 
@@ -1223,11 +1482,15 @@ export const INBOUND_TEMPLATES: Template[] = [
   BLOB_ELEVATOR,
   BLOB_HAWK,
   BLOB_STS_LOB,
+  BLOB_4_FLAT,
+  BLOB_DIAMOND_LOB,
   SLOB_STAGGER,
   SLOB_HAMMER,
   SLOB_IVERSON,
   SLOB_FLOPPY,
   SLOB_HORNS_PNR,
+  SLOB_CHIN_BACKDOOR,
+  SLOB_SPAIN_PNR,
   SLOB_HIGH_OUTLET,
   SLOB_HIGH_DRAG,
   SLOB_HIGH_QUICK,

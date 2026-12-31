@@ -15,6 +15,7 @@ import { DRILL_SCENARIOS } from './drillScenarios';
 import { MODERN_SET_TEMPLATES } from './modernSetsTemplates';
 import { EUROLEAGUE_SET_TEMPLATES } from './euroleagueSetsTemplates';
 import { NBA_SET_TEMPLATES } from './nbaSetsTemplates';
+import { NCAA_CLASSIC_TEMPLATES } from './ncaaClassicTemplates';
 import { ATO_SPECIAL_TEMPLATES } from './atoSpecialTemplates';
 import { MOTION_TEMPLATES } from './motionTemplates';
 import { defaultDef } from './templateHelpers';
@@ -1258,8 +1259,14 @@ export const TEMPLATE_CATEGORY_GROUPS: TemplateCategoryGroup[] = [
   {
     id: '__cat_nba__',
     label: '🇺🇸 NBA Moderne',
-    description: "Actions signature NBA (21 Rip, Nuggets Two-Man DHO, Double DHO Celtics, Inverted PnR, Spurs Weak, 77 Spread).",
+    description: "Actions signature NBA (Heat DHO, Nuggets Two-Man, Celtics 5-Out, Warriors Blind Pig, Spurs Weak, Suns 21 Twist, Bucks Empty, 77 Spread).",
     templates: NBA_SET_TEMPLATES,
+  },
+  {
+    id: '__cat_ncaa__',
+    label: '🎓 NCAA & Historiques',
+    description: "Grands classiques universitaires et historiques (Carolina Secondary, Bob Knight, Villanova 4-Out, Blocker-Mover, Wheel, Dribble Drive, Wooden UCLA, Duke, Kansas Hi-Lo, Gonzaga, Wisconsin Swing).",
+    templates: NCAA_CLASSIC_TEMPLATES,
   },
   {
     id: '__cat_motion__',
@@ -1297,6 +1304,7 @@ export const CLASSIC_TEMPLATES: Template[] = [
   ...HALF_COURT_SET_TEMPLATES,
   ...EUROLEAGUE_SET_TEMPLATES,
   ...NBA_SET_TEMPLATES,
+  ...NCAA_CLASSIC_TEMPLATES,
   ...MOTION_TEMPLATES,
   ...ATO_SPECIAL_TEMPLATES,
   ...ANTI_ZONE_TEMPLATES,

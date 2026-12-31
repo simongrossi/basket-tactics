@@ -136,13 +136,136 @@ const ICE_DROP: DefensePreset = {
   },
 };
 
+const SWITCH_1_4_DROP: DefensePreset = {
+  id: 'switch-1-4-drop',
+  name: 'Switch 1-4 + Drop pivot',
+  description: 'Extérieurs et poste 4 switchent entre eux, pivot D5 reste protégé en drop près du cercle.',
+  patch: {
+    defenseSystem: 'man',
+    screenRule: 'drop',
+    dropDepth: 'medium',
+    offBallScreenRule: 'switch',
+    switchPolicy: '1-4',
+    defenseDistance: 38,
+    defenseMaxSpeed: 125,
+    triggers: { drive: true, post: true, paint: true },
+    rules: {
+      D1: { helpPct: 25, priority: 'man', vsCarrier: 'coller', screenNav: 'switch' },
+      D2: { helpPct: 30, priority: 'man', vsCarrier: 'coller', screenNav: 'switch' },
+      D3: { helpPct: 30, priority: 'man', vsCarrier: 'coller', screenNav: 'switch' },
+      D4: { helpPct: 45, priority: 'paint', vsCarrier: 'coller', screenNav: 'switch' },
+      D5: { helpPct: 85, priority: 'paint', vsCarrier: 'reculer', screenNav: 'drop' },
+    },
+  },
+};
+
+const PACK_LINE: DefensePreset = {
+  id: 'pack-line',
+  name: 'Pack Line (Tony Bennett)',
+  description: 'Pression forte sur le porteur, les 4 autres défenseurs rentrés dans la ligne des 5 m pour verrouiller le drive.',
+  patch: {
+    defenseSystem: 'man',
+    screenRule: 'hedge',
+    offBallScreenRule: 'under',
+    defenseDistance: 46,
+    defenseMaxSpeed: 120,
+    triggers: { drive: true, post: true, paint: true },
+    rules: {
+      D1: { helpPct: 55, priority: 'paint', vsCarrier: 'coller', screenNav: 'over' },
+      D2: { helpPct: 65, priority: 'paint', vsCarrier: 'coller', screenNav: 'under' },
+      D3: { helpPct: 65, priority: 'paint', vsCarrier: 'coller', screenNav: 'under' },
+      D4: { helpPct: 75, priority: 'paint', vsCarrier: 'bumper', screenNav: 'hedge' },
+      D5: { helpPct: 85, priority: 'paint', vsCarrier: 'reculer', screenNav: 'drop' },
+    },
+  },
+};
+
+const ZONE_23_TRAP: DefensePreset = {
+  id: 'zone-23-trap',
+  name: 'Zone 2-3 + Trappe coin',
+  description: 'Zone 2-3 compacte avec trappe automatique lorsque la balle arrive dans les coins.',
+  patch: {
+    defenseSystem: 'zone',
+    zoneConfig: {
+      type: 'zone-2-3',
+      ballPressure: 65,
+      rotationSpeed: 70,
+      trapCorners: true,
+      extendTo3pt: false,
+      verticalOffset: 0,
+    },
+    triggers: { drive: true, post: true, paint: true, trap: true },
+  },
+};
+
+const ZONE_131_TRAP: DefensePreset = {
+  id: 'zone-131-trap',
+  name: 'Zone 1-3-1 + Trappes ailes',
+  description: 'Zone 1-3-1 agressive pour perturber les attaques placées et piéger les porteurs sur les ailes.',
+  patch: {
+    defenseSystem: 'zone',
+    zoneConfig: {
+      type: 'zone-1-3-1',
+      ballPressure: 80,
+      rotationSpeed: 80,
+      trapCorners: true,
+      extendTo3pt: true,
+      verticalOffset: 0,
+    },
+    triggers: { drive: true, post: false, paint: true, trap: true },
+  },
+};
+
+const ZONE_32_PERIMETER: DefensePreset = {
+  id: 'zone-32-perimeter',
+  name: 'Zone 3-2 (anti-3pts)',
+  description: 'Zone 3-2 haute pour couper les lignes de passe extérieures et limiter les tirs à 3 points.',
+  patch: {
+    defenseSystem: 'zone',
+    zoneConfig: {
+      type: 'zone-3-2',
+      ballPressure: 70,
+      rotationSpeed: 65,
+      trapCorners: false,
+      extendTo3pt: true,
+      cornerRotation: 'baseline',
+      verticalOffset: 0,
+    },
+    triggers: { drive: true, post: true, paint: true, trap: false },
+  },
+};
+
+const ZONE_MATCHUP_PRESET: DefensePreset = {
+  id: 'zone-matchup',
+  name: 'Zone Matchup (hybride)',
+  description: 'Zone hybride à passages de relais : suit les coupeurs individuellement tout en protégeant sa zone.',
+  patch: {
+    defenseSystem: 'zone',
+    zoneConfig: {
+      type: 'zone-matchup',
+      ballPressure: 65,
+      rotationSpeed: 75,
+      trapCorners: false,
+      extendTo3pt: true,
+      verticalOffset: 0,
+    },
+    triggers: { drive: true, post: true, paint: true, trap: false },
+  },
+};
+
 export const DEFENSE_PRESETS: DefensePreset[] = [
   DROP_COVERAGE,
   SWITCH_ALL,
+  SWITCH_1_4_DROP,
   HEDGE_RECOVER,
   ICE_DROP,
+  PACK_LINE,
   PAINT_PROTECTION,
   ALL_COURT_PRESSURE,
+  ZONE_23_TRAP,
+  ZONE_131_TRAP,
+  ZONE_32_PERIMETER,
+  ZONE_MATCHUP_PRESET,
 ];
 
 export function findDefensePreset(id: string): DefensePreset | undefined {

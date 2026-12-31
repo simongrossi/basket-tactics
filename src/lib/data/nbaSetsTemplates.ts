@@ -738,6 +738,433 @@ const NBA_SPREAD_PNR: Template = {
 };
 
 // ============================================================
+// 11. HEAT DHO + FLARE (MIAMI — BAM HANDOFF SPLIT)
+// ============================================================
+const hmSetup: AttackerPositions = {
+  O1: { x: 255, y: 390 }, // meneur slot gauche
+  O2: { x: 520, y: 125 }, // tireur coin droit (cible du Heat DHO)
+  O3: { x: 95, y: 265 },  // aile gauche (futur flare)
+  O4: { x: 220, y: 215 }, // coude gauche (poseur du flare opposé)
+  O5: { x: 465, y: 295 }, // pivot à l'aile droite (hub Miami)
+};
+
+const hmEntry: AttackerPositions = {
+  ...hmSetup,
+  O2: { x: 500, y: 225 }, // O2 remonte vers O5 pour le main-à-main Miami
+  O4: { x: 165, y: 290 }, // O4 prépare un flare screen côté faible pour O3
+};
+
+const hmDho: AttackerPositions = {
+  ...hmEntry,
+  O2: { x: 390, y: 315 }, // O2 prend le DHO d'O5 plein rythme vers l'axe
+  O5: { x: 455, y: 265 }, // O5 pivote en protection
+  O3: { x: 205, y: 365 }, // O3 ressort sur le flare côté faible
+};
+
+const hmDrive: AttackerPositions = {
+  ...hmDho,
+  O2: { x: 315, y: 245 }, // O2 attaque l'axe (option tir, roll O5 ou skip O3)
+  O5: { x: 365, y: 145 }, // O5 plonge au cercle
+};
+
+const NBA_HEAT_DHO: Template = {
+  id: 'nba-heat-dho',
+  name: 'Heat DHO + Flare (Miami)',
+  tags: ['nba', 'heat', 'dho', 'flare', 'shooter'],
+  description:
+    "Série signature de Miami (Erik Spoelstra) : entrée aile sur le pivot O5 pour un main-à-main " +
+    "explosif avec le tireur O2 remontant du coin, doublé d'un flare screen côté opposé pour O3.",
+  defenseInitial: defaultDef(hmSetup),
+  steps: [
+    { label: 'Setup Heat DHO', off: hmSetup, ballCarrier: 'O1', annotations: [] },
+    {
+      label: 'O1 → O5, O2 remonte vers le DHO, O4 prépare le flare',
+      off: hmEntry,
+      ballCarrier: 'O5',
+      annotations: [
+        { type: 'pass', fromId: 'O1', toId: 'O5', from: hmSetup.O1, to: hmSetup.O5 } as Annotation,
+        { type: 'cut', fromId: 'O2', toId: null, from: hmSetup.O2, to: hmEntry.O2 } as Annotation,
+        { type: 'cut', fromId: 'O4', toId: null, from: hmSetup.O4, to: hmEntry.O4 } as Annotation,
+        { type: 'screen', fromId: 'O4', toId: null, from: hmEntry.O4, to: { x: hmEntry.O4.x, y: hmEntry.O4.y + 18 } } as Annotation,
+      ],
+    },
+    {
+      label: 'Main-à-main O5 → O2, O3 sort sur le flare opposé',
+      off: hmDho,
+      ballCarrier: 'O2',
+      forcedScreener: 'O5',
+      annotations: [
+        { type: 'pass', fromId: 'O5', toId: 'O2', from: hmEntry.O5, to: hmDho.O2 } as Annotation,
+        { type: 'cut', fromId: 'O2', toId: null, from: hmEntry.O2, to: hmDho.O2 } as Annotation,
+        { type: 'cut', fromId: 'O3', toId: null, from: hmEntry.O3, to: hmDho.O3 } as Annotation,
+      ],
+    },
+    {
+      label: 'O2 attaque l’axe, O5 plonge au cercle',
+      off: hmDrive,
+      ballCarrier: 'O2',
+      annotations: [
+        { type: 'dribble', fromId: 'O2', toId: null, from: hmDho.O2, to: hmDrive.O2 } as Annotation,
+        { type: 'cut', fromId: 'O5', toId: null, from: hmDho.O5, to: hmDrive.O5 } as Annotation,
+      ],
+    },
+  ],
+};
+
+// ============================================================
+// 12. HAWKS FLOPPY → HIGH PNR (DOUBLE SORTIE + BALL SCREEN)
+// ============================================================
+const hwSetup: AttackerPositions = {
+  O1: { x: 300, y: 405 }, // meneur en tête
+  O2: { x: 300, y: 120 }, // arrière tireur sous le panier (Floppy)
+  O3: { x: 75, y: 120 },  // coin gauche
+  O4: { x: 225, y: 205 }, // écran simple gauche
+  O5: { x: 380, y: 205 }, // écran droit (puis ball screen)
+};
+
+const hwOut: AttackerPositions = {
+  ...hwSetup,
+  O2: { x: 455, y: 245 }, // O2 choisit la sortie droite sur l'écran d'O5
+  O4: { x: 115, y: 270 }, // O4 s'écarte à l'aile gauche (spacing)
+};
+
+const hwCatch: AttackerPositions = {
+  ...hwOut,
+  O2: { x: 465, y: 310 }, // O2 reçoit de O1 à l'aile droite
+  O5: { x: 405, y: 275 }, // O5 enchaîne aussitôt sur un ball screen !
+  O1: { x: 215, y: 385 }, // O1 glisse en équilibre à gauche
+};
+
+const hwPnR: AttackerPositions = {
+  ...hwCatch,
+  O2: { x: 320, y: 280 }, // O2 attaque l'axe sur l'écran d'O5
+  O5: { x: 345, y: 145 }, // O5 plonge au cercle (lob)
+};
+
+const NBA_HAWKS_FLOPPY: Template = {
+  id: 'nba-hawks-floppy',
+  name: 'Hawks Floppy → High PNR',
+  tags: ['nba', 'hawks', 'floppy', 'pnr', 'shooter'],
+  description:
+    "Enchaînement NBA moderne depuis Floppy : O2 sort à droite sur l'écran d'O5 pour la menace à " +
+    "3 points, puis O5 pivote immédiatement en pick-and-roll axial si le défenseur sort fort.",
+  defenseInitial: defaultDef(hwSetup),
+  steps: [
+    { label: 'Setup Floppy → PNR', off: hwSetup, ballCarrier: 'O1', annotations: [] },
+    {
+      label: 'O2 sort à droite sur l’écran d’O5',
+      off: hwOut,
+      ballCarrier: 'O1',
+      annotations: [
+        { type: 'screen', fromId: 'O5', toId: null, from: hwSetup.O5, to: { x: hwSetup.O5.x, y: hwSetup.O5.y + 18 } } as Annotation,
+        { type: 'cut', fromId: 'O2', toId: null, from: hwSetup.O2, to: hwOut.O2 } as Annotation,
+        { type: 'cut', fromId: 'O4', toId: null, from: hwSetup.O4, to: hwOut.O4 } as Annotation,
+      ],
+    },
+    {
+      label: 'O1 → O2 puis O5 enchaîne directement en ball screen',
+      off: hwCatch,
+      ballCarrier: 'O2',
+      forcedScreener: 'O5',
+      annotations: [
+        { type: 'pass', fromId: 'O1', toId: 'O2', from: hwOut.O1, to: hwCatch.O2 } as Annotation,
+        { type: 'cut', fromId: 'O2', toId: null, from: hwOut.O2, to: hwCatch.O2 } as Annotation,
+        { type: 'cut', fromId: 'O5', toId: null, from: hwOut.O5, to: hwCatch.O5 } as Annotation,
+        { type: 'screen', fromId: 'O5', toId: null, from: hwCatch.O5, to: { x: hwCatch.O5.x, y: hwCatch.O5.y + 18 } } as Annotation,
+        { type: 'cut', fromId: 'O1', toId: null, from: hwOut.O1, to: hwCatch.O1 } as Annotation,
+      ],
+    },
+    {
+      label: 'O2 attaque l’axe, O5 plonge au lob',
+      off: hwPnR,
+      ballCarrier: 'O2',
+      annotations: [
+        { type: 'dribble', fromId: 'O2', toId: null, from: hwCatch.O2, to: hwPnR.O2 } as Annotation,
+        { type: 'cut', fromId: 'O5', toId: null, from: hwCatch.O5, to: hwPnR.O5 } as Annotation,
+      ],
+    },
+  ],
+};
+
+// ============================================================
+// 13. CELTICS 5-OUT PIN-IN (DRIVE + ÉCRAN CÔTÉ FAIBLE)
+// ============================================================
+const celSetup: AttackerPositions = {
+  O1: { x: 300, y: 395 }, // porteur en tête
+  O2: { x: 525, y: 120 }, // coin droit
+  O3: { x: 105, y: 270 }, // aile gauche (futur tireur)
+  O4: { x: 75, y: 120 },  // coin gauche (va poser le pin-in sur le défenseur de O3 !)
+  O5: { x: 480, y: 280 }, // pivot stretch à l'aile droite (5-Out)
+};
+
+const celDrive: AttackerPositions = {
+  ...celSetup,
+  O1: { x: 365, y: 265 }, // O1 attaque en 1c1 dans une raquette totalement vide
+  O4: { x: 135, y: 215 }, // O4 monte poser un pin-in / flare côté faible pendant le drive
+};
+
+const celKick: AttackerPositions = {
+  ...celDrive,
+  O1: { x: 335, y: 175 }, // O1 attire l'aide du côté faible
+  O3: { x: 185, y: 365 }, // O3 ressort grand ouvert à 3pts grâce à l'écran d'O4
+  O4: { x: 75, y: 120 },  // O4 redescend au coin gauche (double menace 3pts)
+};
+
+const celPass: AttackerPositions = {
+  ...celKick,
+  O3: { x: 195, y: 370 }, // kick-out O1 → O3 pour tir ouvert à 3 points
+};
+
+const NBA_CELTICS_5OUT_DRIVE: Template = {
+  id: 'nba-celtics-5out-drive',
+  name: 'Celtics 5-Out (Drive & Pin-in)',
+  tags: ['nba', 'celtics', '5-out', 'drive', 'shooter'],
+  description:
+    "Principe clé du 5-Out de Boston (Joe Mazzulla) : drive isolé dans une raquette vide pendant " +
+    "que le coin faible pose un écran « pin-in » sur l'aide pour ouvrir un tir à 3 points en rythme.",
+  defenseInitial: defaultDef(celSetup),
+  steps: [
+    { label: 'Setup 5-Out (raquette vide)', off: celSetup, ballCarrier: 'O1', annotations: [] },
+    {
+      label: 'Drive d’O1 côté droit, O4 monte en pin-in côté faible',
+      off: celDrive,
+      ballCarrier: 'O1',
+      annotations: [
+        { type: 'dribble', fromId: 'O1', toId: null, from: celSetup.O1, to: celDrive.O1 } as Annotation,
+        { type: 'cut', fromId: 'O4', toId: null, from: celSetup.O4, to: celDrive.O4 } as Annotation,
+        { type: 'screen', fromId: 'O4', toId: null, from: celDrive.O4, to: { x: celDrive.O4.x, y: celDrive.O4.y + 18 } } as Annotation,
+      ],
+    },
+    {
+      label: 'O1 fixe la raquette, O3 ressort libre à 3pts',
+      off: celKick,
+      ballCarrier: 'O1',
+      annotations: [
+        { type: 'dribble', fromId: 'O1', toId: null, from: celDrive.O1, to: celKick.O1 } as Annotation,
+        { type: 'cut', fromId: 'O3', toId: null, from: celDrive.O3, to: celKick.O3 } as Annotation,
+        { type: 'cut', fromId: 'O4', toId: null, from: celDrive.O4, to: celKick.O4 } as Annotation,
+      ],
+    },
+    {
+      label: 'Kick-out O1 → O3 grand ouvert à 3pts',
+      off: celPass,
+      ballCarrier: 'O3',
+      annotations: [
+        { type: 'pass', fromId: 'O1', toId: 'O3', from: celKick.O1, to: celPass.O3 } as Annotation,
+      ],
+    },
+  ],
+};
+
+// ============================================================
+// 14. WARRIORS BLIND PIG (COUP DE COCHON — HIGH-POST BACKDOOR)
+// ============================================================
+const bpSetup: AttackerPositions = {
+  O1: { x: 245, y: 390 }, // meneur slot gauche
+  O2: { x: 485, y: 290 }, // arrière aile droite (sur-marqué en deny)
+  O3: { x: 105, y: 280 }, // aile gauche (relais passeur)
+  O4: { x: 75, y: 120 },  // coin gauche
+  O5: { x: 375, y: 145 }, // pivot au bloc droit (va flasher au coude !)
+};
+
+const bpFlash: AttackerPositions = {
+  ...bpSetup,
+  O5: { x: 350, y: 250 }, // O5 flash fort au coude droit (reçoit la passe d'O3/O1)
+  O2: { x: 465, y: 335 }, // O2 monte aspirer son défenseur loin du cercle
+};
+
+const bpBackdoor: AttackerPositions = {
+  ...bpFlash,
+  O2: { x: 375, y: 175 }, // O2 casse sa course en backdoor pur (« Blind Pig » !)
+};
+
+const bpPass: AttackerPositions = {
+  ...bpBackdoor,
+  O2: { x: 325, y: 105 }, // O5 sert O2 à l'aveugle / rebond pour le layup
+};
+
+const NBA_WARRIORS_BLIND_PIG: Template = {
+  id: 'nba-warriors-blind-pig',
+  name: 'Blind Pig (Warriors / Triangle)',
+  tags: ['nba', 'warriors', 'triangle', 'backdoor', 'high-post'],
+  description:
+    "Contre légendaire du Triangle repris par les Warriors : quand l'aile droite est sur-marquée " +
+    "(deny), O5 flash au coude pour recevoir pendant qu'O2 plante son appui et file backdoor au panier.",
+  defenseInitial: defaultDef(bpSetup),
+  steps: [
+    { label: 'Setup Blind Pig (aile sur-marquée)', off: bpSetup, ballCarrier: 'O1', annotations: [] },
+    {
+      label: 'O5 flash au coude, passe O1 → O5, O2 aspire haut',
+      off: bpFlash,
+      ballCarrier: 'O5',
+      annotations: [
+        { type: 'cut', fromId: 'O5', toId: null, from: bpSetup.O5, to: bpFlash.O5 } as Annotation,
+        { type: 'pass', fromId: 'O1', toId: 'O5', from: bpSetup.O1, to: bpFlash.O5 } as Annotation,
+        { type: 'cut', fromId: 'O2', toId: null, from: bpSetup.O2, to: bpFlash.O2 } as Annotation,
+      ],
+    },
+    {
+      label: 'O2 casse sa course en backdoor dans le dos du défenseur',
+      off: bpBackdoor,
+      ballCarrier: 'O5',
+      annotations: [
+        { type: 'cut', fromId: 'O2', toId: null, from: bpFlash.O2, to: bpBackdoor.O2 } as Annotation,
+      ],
+    },
+    {
+      label: 'Passe à rebond O5 → O2 au panier',
+      off: bpPass,
+      ballCarrier: 'O2',
+      annotations: [
+        { type: 'cut', fromId: 'O2', toId: null, from: bpBackdoor.O2, to: bpPass.O2 } as Annotation,
+        { type: 'pass', fromId: 'O5', toId: 'O2', from: bpBackdoor.O5, to: bpPass.O2 } as Annotation,
+      ],
+    },
+  ],
+};
+
+// ============================================================
+// 15. SUNS 21 TWIST (PISTOL + RE-SCREEN DOUBLE ANGLE)
+// ============================================================
+const stSetup: AttackerPositions = {
+  O1: { x: 300, y: 405 },
+  O2: { x: 485, y: 310 }, // aile droite
+  O3: { x: 80, y: 120 },  // coin gauche
+  O4: { x: 245, y: 245 }, // coude gauche (2e poseur du Twist)
+  O5: { x: 385, y: 245 }, // coude droit (1er poseur)
+};
+
+const stKeep: AttackerPositions = {
+  ...stSetup,
+  O1: { x: 430, y: 325 }, // O1 passe à O2 puis reprend vite en DHO (ou Keep)
+  O2: { x: 525, y: 175 }, // O2 glisse au coin droit après le main-à-main
+};
+
+const stScreen1: AttackerPositions = {
+  ...stKeep,
+  O1: { x: 335, y: 320 }, // O1 attaque le 1er écran d'O5 vers la gauche
+  O5: { x: 395, y: 270 }, // O5 tient le 1er écran
+  O4: { x: 295, y: 265 }, // O4 glisse préparer le re-screen (Twist)
+};
+
+const stTwist: AttackerPositions = {
+  ...stScreen1,
+  O1: { x: 215, y: 270 }, // O1 enchaîne sur le 2e écran d'O4 vers l'aile gauche
+  O4: { x: 280, y: 145 }, // O4 plonge au cercle (roll)
+  O5: { x: 455, y: 315 }, // O5 pop à 3 points à droite
+};
+
+const NBA_SUNS_21_TWIST: Template = {
+  id: 'nba-suns-21-twist',
+  name: 'Suns 21 Twist (Pistol + Twist)',
+  tags: ['nba', 'suns', 'pistol', 'pnr', 'dho'],
+  description:
+    "Évolution du Pistol jouée par Phoenix : après le main-à-main 21 sur l'aile, O1 enchaîne deux " +
+    "écrans porteur consécutifs (O5 pop puis O4 roll) pour casser toute couverture drop ou hedge.",
+  defenseInitial: defaultDef(stSetup),
+  steps: [
+    { label: 'Setup Suns 21 Twist', off: stSetup, ballCarrier: 'O1', annotations: [] },
+    {
+      label: 'DHO 21 O1-O2 sur l’aile, O2 glisse vers le coin',
+      off: stKeep,
+      ballCarrier: 'O1',
+      annotations: [
+        { type: 'dribble', fromId: 'O1', toId: null, from: stSetup.O1, to: stKeep.O1 } as Annotation,
+        { type: 'cut', fromId: 'O2', toId: null, from: stSetup.O2, to: stKeep.O2 } as Annotation,
+      ],
+    },
+    {
+      label: '1er écran porteur O5, O4 prépare le Twist',
+      off: stScreen1,
+      ballCarrier: 'O1',
+      forcedScreener: 'O5',
+      annotations: [
+        { type: 'dribble', fromId: 'O1', toId: null, from: stKeep.O1, to: stScreen1.O1 } as Annotation,
+        { type: 'screen', fromId: 'O5', toId: null, from: stScreen1.O5, to: { x: stScreen1.O5.x, y: stScreen1.O5.y + 18 } } as Annotation,
+        { type: 'cut', fromId: 'O4', toId: null, from: stKeep.O4, to: stScreen1.O4 } as Annotation,
+        { type: 'screen', fromId: 'O4', toId: null, from: stScreen1.O4, to: { x: stScreen1.O4.x, y: stScreen1.O4.y + 18 } } as Annotation,
+      ],
+    },
+    {
+      label: 'Twist : O1 attaque à gauche, O4 roll et O5 pop',
+      off: stTwist,
+      ballCarrier: 'O1',
+      annotations: [
+        { type: 'dribble', fromId: 'O1', toId: null, from: stScreen1.O1, to: stTwist.O1 } as Annotation,
+        { type: 'cut', fromId: 'O4', toId: null, from: stScreen1.O4, to: stTwist.O4 } as Annotation,
+        { type: 'cut', fromId: 'O5', toId: null, from: stScreen1.O5, to: stTwist.O5 } as Annotation,
+      ],
+    },
+  ],
+};
+
+// ============================================================
+// 16. BUCKS EMPTY DRIVE (4-OUT HORNS FLARE → COULOIR OUVERT)
+// ============================================================
+const buSetup: AttackerPositions = {
+  O1: { x: 255, y: 390 }, // meneur
+  O2: { x: 525, y: 120 }, // coin droit
+  O3: { x: 75, y: 120 },  // coin gauche
+  O4: { x: 425, y: 325 }, // ailier-fort dominant à l'aile droite (cible iso/drive)
+  O5: { x: 215, y: 245 }, // pivot stretch (va écarter à 3pts gauche)
+};
+
+const buClear: AttackerPositions = {
+  ...buSetup,
+  O1: { x: 115, y: 280 }, // O1 passe à O4 puis dégage à l'aile gauche (vide la raquette)
+  O5: { x: 215, y: 365 }, // O5 pop derrière l'arc à gauche (sort le protecteur de cercle !)
+};
+
+const buDrive: AttackerPositions = {
+  ...buClear,
+  O4: { x: 365, y: 195 }, // O4 attaque pleine vitesse un couloir droit grand ouvert
+};
+
+const buFinish: AttackerPositions = {
+  ...buDrive,
+  O4: { x: 325, y: 115 }, // finition au cercle (ou kick-out sur les 4 tireurs !)
+};
+
+const NBA_BUCKS_EMPTY_DRIVE: Template = {
+  id: 'nba-bucks-empty-drive',
+  name: 'Bucks Empty Drive (5-Out iso)',
+  tags: ['nba', 'bucks', '5-out', 'drive', 'spacing'],
+  description:
+    "Isolation « Empty Side » de Milwaukee : passe à l'ailier-fort O4 pendant que le pivot O5 " +
+    "s'écarte à 3 points et qu'O1 vide l'axe, ouvrant un couloir direct vers le cercle avec 4 shooteurs.",
+  defenseInitial: defaultDef(buSetup),
+  steps: [
+    { label: 'Setup Bucks Empty Drive', off: buSetup, ballCarrier: 'O1', annotations: [] },
+    {
+      label: 'O1 → O4, O5 pop à 3pts et O1 vide l’axe',
+      off: buClear,
+      ballCarrier: 'O4',
+      annotations: [
+        { type: 'pass', fromId: 'O1', toId: 'O4', from: buSetup.O1, to: buSetup.O4 } as Annotation,
+        { type: 'cut', fromId: 'O1', toId: null, from: buSetup.O1, to: buClear.O1 } as Annotation,
+        { type: 'cut', fromId: 'O5', toId: null, from: buSetup.O5, to: buClear.O5 } as Annotation,
+      ],
+    },
+    {
+      label: 'O4 attaque le couloir droit grand ouvert',
+      off: buDrive,
+      ballCarrier: 'O4',
+      annotations: [
+        { type: 'dribble', fromId: 'O4', toId: null, from: buClear.O4, to: buDrive.O4 } as Annotation,
+      ],
+    },
+    {
+      label: 'Finition au cercle (4 tireurs prêts au kick-out)',
+      off: buFinish,
+      ballCarrier: 'O4',
+      annotations: [
+        { type: 'dribble', fromId: 'O4', toId: null, from: buDrive.O4, to: buFinish.O4 } as Annotation,
+      ],
+    },
+  ],
+};
+
+// ============================================================
 // EXPORT
 // ============================================================
 
@@ -752,4 +1179,10 @@ export const NBA_SET_TEMPLATES: Template[] = [
   NBA_WIDE_PINDOWN,
   NBA_CHIN_PNR,
   NBA_SPREAD_PNR,
+  NBA_HEAT_DHO,
+  NBA_HAWKS_FLOPPY,
+  NBA_CELTICS_5OUT_DRIVE,
+  NBA_WARRIORS_BLIND_PIG,
+  NBA_SUNS_21_TWIST,
+  NBA_BUCKS_EMPTY_DRIVE,
 ];

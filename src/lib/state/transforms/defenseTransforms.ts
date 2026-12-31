@@ -88,7 +88,7 @@ export function resetSwitches(s: AppState): AppState {
 }
 
 export function applyDefensePreset(s: AppState, preset: DefensePreset): AppState {
-  const { rules: ruleOverrides, ...rest } = preset.patch;
+  const { rules: ruleOverrides, zoneConfig: zonePatch, ...rest } = preset.patch;
   const mergedRules = ruleOverrides
     ? (Object.keys(s.rules) as DefenderId[]).reduce(
         (acc, dId) => ({
@@ -98,7 +98,24 @@ export function applyDefensePreset(s: AppState, preset: DefensePreset): AppState
         {} as typeof s.rules
       )
     : s.rules;
-  return { ...s, ...rest, rules: mergedRules };
+  const nextZoneConfig = zonePatch ? { ...s.zoneConfig, ...zonePatch } : s.zoneConfig;
+  const nextSystem = rest.defenseSystem ?? s.defenseSystem;
+  let defenseInitial = s.defenseInitial;
+  if (nextSystem === 'zone') {
+    const layout = getZoneLayout(nextZoneConfig.type, nextZoneConfig.verticalOffset ?? 0);
+    defenseInitial = {} as DefenderPositions;
+    layout.forEach((z) => {
+      defenseInitial![z.assignedTo] = { ...z.homePos };
+    });
+  }
+  return {
+    ...s,
+    ...rest,
+    defenseSystem: nextSystem,
+    zoneConfig: nextZoneConfig,
+    defenseInitial,
+    rules: mergedRules,
+  };
 }
 
 /** Au changement de système : efface les overrides et snap `defenseInitial`

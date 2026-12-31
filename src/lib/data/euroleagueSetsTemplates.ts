@@ -978,6 +978,295 @@ const EURO_EXIT_SCREEN: Template = {
 };
 
 // ============================================================
+// 13. DIAMOND RIP (OBRADOVIĆ — BACK SCREEN + CURL)
+// ============================================================
+const drSetup: AttackerPositions = {
+  O1: { x: 300, y: 405 }, // meneur en tête
+  O2: { x: 300, y: 265 }, // sommet du losange
+  O4: { x: 220, y: 195 }, // coude gauche du losange
+  O5: { x: 380, y: 195 }, // coude droit du losange
+  O3: { x: 300, y: 120 }, // base du losange
+};
+
+const drWing: AttackerPositions = {
+  ...drSetup,
+  O2: { x: 470, y: 280 }, // O2 sort à droite recevoir de O1
+  O4: { x: 255, y: 245 }, // O4 remonte poser le rip screen pour O1
+  O3: { x: 145, y: 215 }, // O3 s'ouvre à gauche (équilibre)
+};
+
+const drRip: AttackerPositions = {
+  ...drWing,
+  O1: { x: 295, y: 235 }, // O1 plonge sur le rip back screen d'O4 vers le cercle
+  O5: { x: 365, y: 155 }, // O5 s'ouvre au bloc bas droit
+};
+
+const drFeed: AttackerPositions = {
+  ...drRip,
+  O1: { x: 290, y: 115 }, // passe intérieure O2 → O1 au cercle
+};
+
+const EURO_DIAMOND_RIP: Template = {
+  id: 'euro-diamond-rip',
+  name: 'Diamond Rip (Obradović)',
+  tags: ['euroleague', 'diamond', 'back-screen', 'cut', 'set'],
+  description:
+    "Variante Euroleague depuis le losange (Diamond) : O2 sort recevoir à l'aile droite puis O4 " +
+    "pose un rip back screen axial libérant O1 sur une plongée directe vers le panier.",
+  defenseInitial: defaultDef(drSetup),
+  steps: [
+    { label: 'Setup Diamond', off: drSetup, ballCarrier: 'O1', annotations: [] },
+    {
+      label: 'O2 sort à droite (passe O1 → O2), O4 place le rip',
+      off: drWing,
+      ballCarrier: 'O2',
+      annotations: [
+        { type: 'cut', fromId: 'O2', toId: null, from: drSetup.O2, to: drWing.O2 } as Annotation,
+        { type: 'pass', fromId: 'O1', toId: 'O2', from: drSetup.O1, to: drWing.O2 } as Annotation,
+        { type: 'cut', fromId: 'O4', toId: null, from: drSetup.O4, to: drWing.O4 } as Annotation,
+        { type: 'screen', fromId: 'O4', toId: null, from: drWing.O4, to: { x: drWing.O4.x, y: drWing.O4.y - 18 } } as Annotation,
+        { type: 'cut', fromId: 'O3', toId: null, from: drSetup.O3, to: drWing.O3 } as Annotation,
+      ],
+    },
+    {
+      label: 'O1 coupe fort sur le rip screen d’O4',
+      off: drRip,
+      ballCarrier: 'O2',
+      annotations: [
+        { type: 'cut', fromId: 'O1', toId: null, from: drWing.O1, to: drRip.O1 } as Annotation,
+        { type: 'cut', fromId: 'O5', toId: null, from: drWing.O5, to: drRip.O5 } as Annotation,
+      ],
+    },
+    {
+      label: 'Passe intérieure O2 → O1 pour layup',
+      off: drFeed,
+      ballCarrier: 'O1',
+      annotations: [
+        { type: 'cut', fromId: 'O1', toId: null, from: drRip.O1, to: drFeed.O1 } as Annotation,
+        { type: 'pass', fromId: 'O2', toId: 'O1', from: drRip.O2, to: drFeed.O1 } as Annotation,
+      ],
+    },
+  ],
+};
+
+// ============================================================
+// 14. IVERSON PNR (COUPE IVERSON → BALL SCREEN ENCHAÎNÉ)
+// ============================================================
+const ivSetup: AttackerPositions = {
+  O1: { x: 255, y: 395 }, // meneur
+  O2: { x: 110, y: 280 }, // arrière aile gauche (va faire l'Iverson cut)
+  O3: { x: 525, y: 120 }, // coin droit
+  O4: { x: 230, y: 235 }, // coude gauche (1er écran Iverson)
+  O5: { x: 375, y: 235 }, // coude droit (2e écran Iverson puis ball screen !)
+};
+
+const ivMid: AttackerPositions = {
+  ...ivSetup,
+  O2: { x: 295, y: 290 }, // O2 traverse au-dessus des deux coudes
+};
+
+const ivCatch: AttackerPositions = {
+  ...ivMid,
+  O2: { x: 460, y: 295 }, // O2 reçoit de O1 à l'aile droite
+  O5: { x: 405, y: 265 }, // O5 pivote immédiatement en ball screen !
+  O1: { x: 135, y: 315 }, // O1 espace côté gauche
+};
+
+const ivDrive: AttackerPositions = {
+  ...ivCatch,
+  O2: { x: 320, y: 270 }, // O2 attaque l'axe sur l'écran d'O5
+  O5: { x: 345, y: 135 }, // O5 plonge au cercle
+};
+
+const EURO_IVERSON_PNR: Template = {
+  id: 'euro-iverson-pnr',
+  name: 'Iverson PNR (série complète)',
+  tags: ['euroleague', 'iverson', 'pnr', 'porteur', 'set'],
+  description:
+    "Série Iverson complète (Euroleague / NBA) : O2 traverse au-dessus des deux coudes (O4, O5) pour " +
+    "recevoir en rythme à l'aile droite, puis O5 pivote aussitôt en pick-and-roll vers l'axe.",
+  defenseInitial: defaultDef(ivSetup),
+  steps: [
+    { label: 'Setup Iverson PNR', off: ivSetup, ballCarrier: 'O1', annotations: [] },
+    {
+      label: 'O2 traverse les deux coudes (Iverson cut)',
+      off: ivMid,
+      ballCarrier: 'O1',
+      annotations: [
+        { type: 'cut', fromId: 'O2', toId: null, from: ivSetup.O2, to: ivMid.O2 } as Annotation,
+        { type: 'screen', fromId: 'O4', toId: null, from: ivSetup.O4, to: { x: ivSetup.O4.x, y: ivSetup.O4.y + 18 } } as Annotation,
+      ],
+    },
+    {
+      label: 'Passe O1 → O2 à droite, O5 enchaîne en PnR',
+      off: ivCatch,
+      ballCarrier: 'O2',
+      forcedScreener: 'O5',
+      annotations: [
+        { type: 'cut', fromId: 'O2', toId: null, from: ivMid.O2, to: ivCatch.O2 } as Annotation,
+        { type: 'pass', fromId: 'O1', toId: 'O2', from: ivMid.O1, to: ivCatch.O2 } as Annotation,
+        { type: 'cut', fromId: 'O5', toId: null, from: ivMid.O5, to: ivCatch.O5 } as Annotation,
+        { type: 'screen', fromId: 'O5', toId: null, from: ivCatch.O5, to: { x: ivCatch.O5.x, y: ivCatch.O5.y + 18 } } as Annotation,
+        { type: 'cut', fromId: 'O1', toId: null, from: ivMid.O1, to: ivCatch.O1 } as Annotation,
+      ],
+    },
+    {
+      label: 'O2 attaque l’axe, O5 plonge au cercle',
+      off: ivDrive,
+      ballCarrier: 'O2',
+      annotations: [
+        { type: 'dribble', fromId: 'O2', toId: null, from: ivCatch.O2, to: ivDrive.O2 } as Annotation,
+        { type: 'cut', fromId: 'O5', toId: null, from: ivCatch.O5, to: ivDrive.O5 } as Annotation,
+      ],
+    },
+  ],
+};
+
+// ============================================================
+// 15. HORNS EXIT (COUDE + DRIVE + EXIT SCREEN COIN)
+// ============================================================
+const hxSetup: AttackerPositions = {
+  O1: { x: 300, y: 395 },
+  O2: { x: 80, y: 120 },  // coin gauche
+  O3: { x: 525, y: 120 }, // coin droit
+  O4: { x: 225, y: 245 }, // coude gauche (va poser l'exit screen bas)
+  O5: { x: 375, y: 245 }, // coude droit
+};
+
+const hxEntry: AttackerPositions = {
+  ...hxSetup,
+  O5: { x: 400, y: 265 }, // O1 passe au coude droit O5
+  O4: { x: 175, y: 135 }, // O4 plonge poser un exit screen bas côté faible
+  O1: { x: 265, y: 220 }, // O1 coupe vers la raquette puis ressortira vers le coin gauche
+};
+
+const hxExit: AttackerPositions = {
+  ...hxEntry,
+  O5: { x: 385, y: 175 }, // O5 attaque en 1c1 face au panier (attire l'aide)
+  O1: { x: 105, y: 130 }, // O1 sort vers le coin gauche grâce à l'exit screen d'O4 !
+  O2: { x: 115, y: 280 }, // O2 lève à l'aile gauche pour libérer le coin
+};
+
+const hxSkip: AttackerPositions = {
+  ...hxExit,
+  O1: { x: 65, y: 115 },  // skip pass O5 → O1 ouvert au coin à 3pts
+};
+
+const EURO_HORNS_EXIT: Template = {
+  id: 'euro-horns-exit',
+  name: 'Horns Exit (sortie coin)',
+  tags: ['euroleague', 'horns', 'exit', 'shooter', 'high-post'],
+  description:
+    "Combinaison Horns + Exit Screen : entrée au coude sur O5 qui attaque son duel tandis qu'O4 " +
+    "descend poser un exit screen baseline pour faire jaillir O1 grand ouvert dans le coin faible.",
+  defenseInitial: defaultDef(hxSetup),
+  steps: [
+    { label: 'Setup Horns Exit', off: hxSetup, ballCarrier: 'O1', annotations: [] },
+    {
+      label: 'Entrée O1 → O5, O4 descend poser l’exit screen',
+      off: hxEntry,
+      ballCarrier: 'O5',
+      annotations: [
+        { type: 'pass', fromId: 'O1', toId: 'O5', from: hxSetup.O1, to: hxEntry.O5 } as Annotation,
+        { type: 'cut', fromId: 'O4', toId: null, from: hxSetup.O4, to: hxEntry.O4 } as Annotation,
+        { type: 'screen', fromId: 'O4', toId: null, from: hxEntry.O4, to: { x: hxEntry.O4.x, y: hxEntry.O4.y + 18 } } as Annotation,
+        { type: 'cut', fromId: 'O1', toId: null, from: hxSetup.O1, to: hxEntry.O1 } as Annotation,
+      ],
+    },
+    {
+      label: 'O5 attaque, O2 lève et O1 sort au coin gauche',
+      off: hxExit,
+      ballCarrier: 'O5',
+      annotations: [
+        { type: 'dribble', fromId: 'O5', toId: null, from: hxEntry.O5, to: hxExit.O5 } as Annotation,
+        { type: 'cut', fromId: 'O2', toId: null, from: hxEntry.O2, to: hxExit.O2 } as Annotation,
+        { type: 'cut', fromId: 'O1', toId: null, from: hxEntry.O1, to: hxExit.O1 } as Annotation,
+      ],
+    },
+    {
+      label: 'Skip pass O5 → O1 ouvert au coin à 3pts',
+      off: hxSkip,
+      ballCarrier: 'O1',
+      annotations: [
+        { type: 'pass', fromId: 'O5', toId: 'O1', from: hxExit.O5, to: hxSkip.O1 } as Annotation,
+      ],
+    },
+  ],
+};
+
+// ============================================================
+// 16. FIST SIDE RE-SCREEN (DOUBLE ANGLE AILE)
+// ============================================================
+const frSetup: AttackerPositions = {
+  O1: { x: 475, y: 315 }, // porteur aile droite
+  O2: { x: 540, y: 120 }, // coin droit
+  O3: { x: 115, y: 280 }, // aile gauche
+  O4: { x: 75, y: 120 },  // coin gauche
+  O5: { x: 385, y: 215 }, // pivot montant au ball screen latéral
+};
+
+const frFirst: AttackerPositions = {
+  ...frSetup,
+  O5: { x: 420, y: 270 }, // 1er écran vers l'axe (la défense ICE / ferme l'axe)
+  O1: { x: 465, y: 295 }, // O1 sonde l'écran
+};
+
+const frFlip: AttackerPositions = {
+  ...frFirst,
+  O5: { x: 460, y: 245 }, // O5 retourne instantanément son angle (re-screen vers le milieu)
+  O1: { x: 385, y: 310 }, // O1 recule d'un dribble pour ré-attaquer l'angle inversé
+};
+
+const frAttack: AttackerPositions = {
+  ...frFlip,
+  O1: { x: 295, y: 225 }, // O1 transperce le milieu après le re-screen !
+  O5: { x: 365, y: 135 }, // O5 plonge au cercle
+};
+
+const EURO_FIST_RESCREEN: Template = {
+  id: 'euro-fist-rescreen',
+  name: 'Fist Re-Screen (double angle)',
+  tags: ['euroleague', 'pnr', 'wing', 'porteur', 'set'],
+  description:
+    "Contre universel à l'ICE et au hard hedge sur PnR latéral : O5 retourne instantanément " +
+    "son angle d'écran (re-screen), ouvrant le couloir axial pour O1 avec plongeon direct d'O5.",
+  defenseInitial: defaultDef(frSetup),
+  steps: [
+    { label: 'Setup Fist Side PNR', off: frSetup, ballCarrier: 'O1', annotations: [] },
+    {
+      label: '1er écran porteur d’O5 (la défense ferme)',
+      off: frFirst,
+      ballCarrier: 'O1',
+      forcedScreener: 'O5',
+      annotations: [
+        { type: 'cut', fromId: 'O5', toId: null, from: frSetup.O5, to: frFirst.O5 } as Annotation,
+        { type: 'screen', fromId: 'O5', toId: null, from: frFirst.O5, to: { x: frFirst.O5.x, y: frFirst.O5.y + 18 } } as Annotation,
+      ],
+    },
+    {
+      label: 'Re-screen : O5 inverse son angle, O1 recule d’un appui',
+      off: frFlip,
+      ballCarrier: 'O1',
+      forcedScreener: 'O5',
+      annotations: [
+        { type: 'cut', fromId: 'O5', toId: null, from: frFirst.O5, to: frFlip.O5 } as Annotation,
+        { type: 'screen', fromId: 'O5', toId: null, from: frFlip.O5, to: { x: frFlip.O5.x, y: frFlip.O5.y - 18 } } as Annotation,
+        { type: 'dribble', fromId: 'O1', toId: null, from: frFirst.O1, to: frFlip.O1 } as Annotation,
+      ],
+    },
+    {
+      label: 'O1 attaque l’axe libéré, O5 plonge au cercle',
+      off: frAttack,
+      ballCarrier: 'O1',
+      annotations: [
+        { type: 'dribble', fromId: 'O1', toId: null, from: frFlip.O1, to: frAttack.O1 } as Annotation,
+        { type: 'cut', fromId: 'O5', toId: null, from: frFlip.O5, to: frAttack.O5 } as Annotation,
+      ],
+    },
+  ],
+};
+
+// ============================================================
 // EXPORT
 // ============================================================
 
@@ -994,4 +1283,8 @@ export const EUROLEAGUE_SET_TEMPLATES: Template[] = [
   EURO_FLAT_PNR,
   EURO_SPAIN_FLARE,
   EURO_EXIT_SCREEN,
+  EURO_DIAMOND_RIP,
+  EURO_IVERSON_PNR,
+  EURO_HORNS_EXIT,
+  EURO_FIST_RESCREEN,
 ];

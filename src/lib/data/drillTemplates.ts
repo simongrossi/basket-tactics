@@ -41,6 +41,7 @@ export const DRILL_TEMPLATES: DrillTemplate[] = [
     category: 'Tir',
     title: 'Catch-and-shoot sur passe (5 spots)',
     durationMin: 12,
+    templateId: 'drill-5spot-shooting',
     notes:
       "5 spots (2 corners, 2 ailes, axe). Un passeur sous le cercle, le tireur " +
       "tourne sur les spots : passe rentrante → catch-and-shoot → enchaîner.\n" +
@@ -93,5 +94,16 @@ export const DRILL_TEMPLATES: DrillTemplate[] = [
       "Apprentissage du jeu sans ballon et du remplacement (fill).\n" +
       "Passe à l'aile, feinte d'appel puis coupe tranchante vers le cercle, pendant que le côté faible comble le poste libéré.\n" +
       "Clés : changement de rythme avant la coupe, cible main tendue vers le panier.",
+  },
+  {
+    kind: 'free',
+    category: 'Défense',
+    title: 'Closeout & Drive (1c1 + aide)',
+    durationMin: 12,
+    templateId: 'drill-closeout-drive',
+    notes:
+      "Travail du closeout contrôlé et de la réaction sur pénétration.\n" +
+      "Passe à l'aile → sprint les 2/3, pas freinés le dernier tiers, main haute sur le tir sans donner le drive.\n" +
+      "Si le porteur déborde, l'aide ferme la raquette et le kick-out déclenche un second closeout.",
   },
 ];

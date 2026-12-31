@@ -8,9 +8,13 @@ import {
 import { MODERN_SET_TEMPLATES } from '../modernSetsTemplates';
 import { EUROLEAGUE_SET_TEMPLATES } from '../euroleagueSetsTemplates';
 import { NBA_SET_TEMPLATES } from '../nbaSetsTemplates';
+import { NCAA_CLASSIC_TEMPLATES } from '../ncaaClassicTemplates';
 import { ATO_SPECIAL_TEMPLATES } from '../atoSpecialTemplates';
 import { MOTION_TEMPLATES } from '../motionTemplates';
 import { DRILL_SCENARIOS } from '../drillScenarios';
+import { DEFENSE_PRESETS } from '../defensePresets';
+import { STARTING_FORMATIONS } from '../startingFormations';
+import { applyDefensePreset } from '@/lib/state/transforms/defenseTransforms';
 import { COURT, PLAYER_MIN_CLEARANCE_PX, PX_PER_M } from '../court';
 import { makeInitialState } from '../initial';
 import { loadTemplate } from '@/lib/state/transforms/coreTransforms';
@@ -31,22 +35,24 @@ describe('Catalogue étendu de systèmes connus — intégrité', () => {
     expect(LAB_TEMPLATES.every((lab) => !groupedIds.includes(lab.id))).toBe(true);
   });
 
-  it('les nouveaux packs (modernes, Euroleague, NBA, ATO, motion, drills) ont des tags, descriptions et positions dans le terrain', () => {
+  it('les nouveaux packs (modernes, Euroleague, NBA, NCAA, ATO, motion, drills) ont des tags, descriptions et positions dans le terrain', () => {
     const added = [
       ...MODERN_SET_TEMPLATES,
       ...EUROLEAGUE_SET_TEMPLATES,
       ...NBA_SET_TEMPLATES,
+      ...NCAA_CLASSIC_TEMPLATES,
       ...ATO_SPECIAL_TEMPLATES,
       ...MOTION_TEMPLATES,
       ...DRILL_SCENARIOS,
     ];
     expect(MODERN_SET_TEMPLATES).toHaveLength(12);
-    expect(EUROLEAGUE_SET_TEMPLATES).toHaveLength(12);
-    expect(NBA_SET_TEMPLATES).toHaveLength(10);
-    expect(ATO_SPECIAL_TEMPLATES).toHaveLength(8);
+    expect(EUROLEAGUE_SET_TEMPLATES).toHaveLength(16);
+    expect(NBA_SET_TEMPLATES).toHaveLength(16);
+    expect(NCAA_CLASSIC_TEMPLATES).toHaveLength(12);
+    expect(ATO_SPECIAL_TEMPLATES).toHaveLength(12);
     expect(MOTION_TEMPLATES).toHaveLength(8);
-    expect(DRILL_SCENARIOS).toHaveLength(4);
-    expect(CLASSIC_TEMPLATES).toHaveLength(91);
+    expect(DRILL_SCENARIOS).toHaveLength(6);
+    expect(CLASSIC_TEMPLATES).toHaveLength(125);
 
     for (const tpl of added) {
       expect(tpl.name.trim().length, tpl.id).toBeGreaterThan(2);
@@ -93,5 +99,35 @@ describe('Catalogue étendu de systèmes connus — intégrité', () => {
     const afterWeave = loadTemplate(base, weave);
     expect(afterWeave.showDefenders).toBe(false);
     expect(loadTemplate(afterWeave, shell).showDefenders).toBe(true);
+  });
+
+  it('les 12 presets défensifs (homme + zone) et 10 formations de départ sont valides et sans chevauchement', () => {
+    expect(DEFENSE_PRESETS).toHaveLength(12);
+    expect(new Set(DEFENSE_PRESETS.map((p) => p.id)).size).toBe(DEFENSE_PRESETS.length);
+    const base = makeInitialState();
+    for (const preset of DEFENSE_PRESETS) {
+      const next = applyDefensePreset(base, preset);
+      expect(next.defenseSystem).toBe(preset.patch.defenseSystem);
+      if (preset.patch.defenseSystem === 'zone' && preset.patch.zoneConfig?.type) {
+        expect(next.zoneConfig.type).toBe(preset.patch.zoneConfig.type);
+      }
+    }
+
+    expect(STARTING_FORMATIONS).toHaveLength(10);
+    expect(new Set(STARTING_FORMATIONS.map((f) => f.id)).size).toBe(STARTING_FORMATIONS.length);
+    for (const formation of STARTING_FORMATIONS) {
+      for (let i = 0; i < ATT_IDS.length; i++) {
+        const p = formation.positions[ATT_IDS[i]];
+        expect(p.x, `${formation.id} ${ATT_IDS[i]}.x`).toBeGreaterThanOrEqual(COURT.marginX);
+        expect(p.x, `${formation.id} ${ATT_IDS[i]}.x`).toBeLessThanOrEqual(COURT.innerMaxX);
+        expect(p.y, `${formation.id} ${ATT_IDS[i]}.y`).toBeGreaterThanOrEqual(COURT.marginY);
+        expect(p.y, `${formation.id} ${ATT_IDS[i]}.y`).toBeLessThanOrEqual(COURT.innerMaxY);
+        for (let j = i + 1; j < ATT_IDS.length; j++) {
+          const q = formation.positions[ATT_IDS[j]];
+          expect(Math.hypot(p.x - q.x, p.y - q.y), `${formation.id} ${ATT_IDS[i]}/${ATT_IDS[j]}`)
+            .toBeGreaterThanOrEqual(PLAYER_MIN_CLEARANCE_PX);
+        }
+      }
+    }
   });
 });

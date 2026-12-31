@@ -359,9 +359,147 @@ const GIVE_AND_GO_DRILL: Template = {
   ],
 };
 
+// ============================================================
+// Closeout & Drive — lecture défenseur + aide côté faible
+// ============================================================
+const cdStart: AttackerPositions = {
+  O1: { x: 300, y: 390 }, // passeur en tête
+  O2: { x: 485, y: 275 }, // attaquant aile droite (reçoit le closeout)
+  O3: { x: 115, y: 275 }, // attaquant aile gauche (kick-out)
+  O4: { x: 75, y: 120 },  // coin gauche
+  O5: { x: 245, y: 125 }, // dunker spot opposé
+};
+
+const cdCloseout: AttackerPositions = {
+  ...cdStart,
+  O2: { x: 485, y: 270 }, // reçoit la passe → le défenseur ferme en closeout !
+};
+
+const cdDrive: AttackerPositions = {
+  ...cdCloseout,
+  O2: { x: 380, y: 175 }, // O2 attaque le closeout (drive ligne de fond / milieu)
+};
+
+const cdKick: AttackerPositions = {
+  ...cdDrive,
+  O3: { x: 115, y: 270 }, // kick-out sur aide côté faible → 2e closeout !
+};
+
+const CLOSEOUT_DRIVE_DRILL: Template = {
+  id: 'drill-closeout-drive',
+  name: 'Drill — Closeout & Drive (aide)',
+  tags: ['drill', 'defense', 'closeout', 'drive'],
+  description:
+    "Travail du closeout contrôlé et de la lecture attaque/défense : passe à l'aile, fermeture rapide " +
+    "en freinant les derniers pas, attaque du closeout puis kick-out vers un second closeout.",
+  hideDefenseOnLoad: false,
+  defenseSystem: 'man',
+  defenseInitial: parkedDef(cdStart),
+  steps: [
+    { label: 'Setup Closeout & Drive', off: cdStart, ballCarrier: 'O1', annotations: [] },
+    {
+      label: 'Passe O1 → O2 : premier closeout contrôlé',
+      off: cdCloseout,
+      ballCarrier: 'O2',
+      annotations: [
+        { type: 'pass', fromId: 'O1', toId: 'O2', from: cdStart.O1, to: cdCloseout.O2 } as Annotation,
+      ],
+    },
+    {
+      label: 'O2 attaque le closeout, l’aide ferme la raquette',
+      off: cdDrive,
+      ballCarrier: 'O2',
+      annotations: [
+        { type: 'dribble', fromId: 'O2', toId: null, from: cdCloseout.O2, to: cdDrive.O2 } as Annotation,
+      ],
+    },
+    {
+      label: 'Kick-out O2 → O3 : second closeout côté opposé',
+      off: cdKick,
+      ballCarrier: 'O3',
+      annotations: [
+        { type: 'pass', fromId: 'O2', toId: 'O3', from: cdDrive.O2, to: cdKick.O3 } as Annotation,
+      ],
+    },
+  ],
+};
+
+// ============================================================
+// 5-Spot Shooting — rotation tir extérieur sur les 5 spots
+// ============================================================
+const fsStart: AttackerPositions = {
+  O1: { x: 300, y: 120 }, // passeur / rebondeur sous le cercle
+  O2: { x: 540, y: 115 }, // tireur spot 1 (coin droit)
+  O3: { x: 485, y: 275 }, // file d'attente spot 2 (aile droite)
+  O4: { x: 300, y: 385 }, // spot 3 (tête de raquette)
+  O5: { x: 115, y: 275 }, // spot 4 (aile gauche)
+};
+
+const fsSpot1: AttackerPositions = {
+  ...fsStart,
+  O2: { x: 540, y: 110 }, // catch-and-shoot coin droit
+};
+
+const fsSpot2: AttackerPositions = {
+  ...fsSpot1,
+  O2: { x: 485, y: 275 }, // O2 tourne vers le spot 2 (aile droite)
+  O3: { x: 385, y: 355 }, // rotation des joueurs d'un spot
+  O4: { x: 205, y: 355 },
+  O5: { x: 75, y: 145 },
+};
+
+const fsSpot3: AttackerPositions = {
+  ...fsSpot2,
+  O2: { x: 480, y: 270 }, // passe O1 → O2 au spot 2 pour le 2e tir enchaîné
+};
+
+const FIVE_SPOT_SHOOTING_DRILL: Template = {
+  id: 'drill-5spot-shooting',
+  name: 'Drill — 5-Spot Shooting (3pts)',
+  tags: ['drill', 'tir', 'shooter'],
+  description:
+    "Atelier de tir extérieur sur les 5 spots (2 coins, 2 ailes, axe) : passeur sous le panier, " +
+    "enchaînement catch-and-shoot puis rotation immédiate d'un spot autour de la ligne à 3 points.",
+  hideDefenseOnLoad: true,
+  defenseInitial: parkedDef(fsStart),
+  steps: [
+    { label: 'Setup 5-Spot Shooting (passeur au cercle)', off: fsStart, ballCarrier: 'O1', annotations: [] },
+    {
+      label: 'Passe O1 → O2 : catch-and-shoot spot 1 (coin)',
+      off: fsSpot1,
+      ballCarrier: 'O2',
+      annotations: [
+        { type: 'pass', fromId: 'O1', toId: 'O2', from: fsStart.O1, to: fsSpot1.O2 } as Annotation,
+      ],
+    },
+    {
+      label: 'Rotation d’un cran autour de l’arc à 3 points',
+      off: fsSpot2,
+      ballCarrier: 'O1',
+      annotations: [
+        { type: 'pass', fromId: 'O2', toId: 'O1', from: fsSpot1.O2, to: fsSpot2.O1 } as Annotation,
+        { type: 'cut', fromId: 'O2', toId: null, from: fsSpot1.O2, to: fsSpot2.O2 } as Annotation,
+        { type: 'cut', fromId: 'O3', toId: null, from: fsSpot1.O3, to: fsSpot2.O3 } as Annotation,
+        { type: 'cut', fromId: 'O4', toId: null, from: fsSpot1.O4, to: fsSpot2.O4 } as Annotation,
+        { type: 'cut', fromId: 'O5', toId: null, from: fsSpot1.O5, to: fsSpot2.O5 } as Annotation,
+      ],
+    },
+    {
+      label: 'Passe O1 → O2 : catch-and-shoot spot 2 (aile)',
+      off: fsSpot3,
+      ballCarrier: 'O2',
+      annotations: [
+        { type: 'pass', fromId: 'O1', toId: 'O2', from: fsSpot2.O1, to: fsSpot3.O2 } as Annotation,
+      ],
+    },
+  ],
+};
+
 export const DRILL_SCENARIOS: Template[] = [
   PHILADELPHIA_DRILL,
   THREE_MAN_WEAVE_DRILL,
   SHELL_DRILL_4V4,
   GIVE_AND_GO_DRILL,
+  CLOSEOUT_DRIVE_DRILL,
+  FIVE_SPOT_SHOOTING_DRILL,
 ];

@@ -566,6 +566,281 @@ const ATO_PRESS_MIDDLE_FLASH: Template = {
 };
 
 // ============================================================
+// 9. ATO — CROSS-SCREEN SEAL (2 POINTS SÛRS PRÈS DU CERCLE)
+// ============================================================
+const csSetup: AttackerPositions = {
+  O1: { x: 465, y: 315 }, // passeur aile droite
+  O2: { x: 255, y: 385 }, // arrière soupape
+  O3: { x: 130, y: 235 }, // ailier gauche (va poser le cross screen rapide)
+  O4: { x: 525, y: 120 }, // coin droit (espace)
+  O5: { x: 225, y: 125 }, // pivot au bloc bas gauche (cible du seal)
+};
+
+const csScreen: AttackerPositions = {
+  ...csSetup,
+  O3: { x: 295, y: 145 }, // O3 plonge poser le cross screen sur le défenseur d'O5
+  O4: { x: 475, y: 220 }, // O4 monte libérer la ligne de passe basse
+};
+
+const csSeal: AttackerPositions = {
+  ...csScreen,
+  O5: { x: 365, y: 115 }, // O5 traverse et scelle profond au bloc droit face au cercle !
+  O3: { x: 125, y: 145 }, // O3 ressort vers le coin faible
+};
+
+const csFeed: AttackerPositions = {
+  ...csSeal,
+  O5: { x: 350, y: 105 }, // passe intérieure O1 → O5 pour 2 points rapides
+};
+
+const ATO_CROSS_SEAL: Template = {
+  id: 'ato-cross-seal',
+  name: 'ATO · Cross-Screen Seal (2pts)',
+  tags: ['ato', 'post', 'fin-de-match', 'off-ball', 'mismatch'],
+  description:
+    "Système ultra-direct après temps-mort lorsqu'on cherche 2 points rapides : O3 plonge poser un " +
+    "cross screen dans la peinture pour permettre à O5 de sceller profond au bloc fort.",
+  defenseInitial: defaultDef(csSetup),
+  steps: [
+    { label: 'Setup ATO Cross-Screen Seal', off: csSetup, ballCarrier: 'O1', annotations: [] },
+    {
+      label: 'O3 plonge poser le cross screen, O4 dégage la ligne',
+      off: csScreen,
+      ballCarrier: 'O1',
+      annotations: [
+        { type: 'cut', fromId: 'O3', toId: null, from: csSetup.O3, to: csScreen.O3 } as Annotation,
+        { type: 'screen', fromId: 'O3', toId: null, from: csScreen.O3, to: { x: csScreen.O3.x, y: csScreen.O3.y + 18 } } as Annotation,
+        { type: 'cut', fromId: 'O4', toId: null, from: csSetup.O4, to: csScreen.O4 } as Annotation,
+      ],
+    },
+    {
+      label: 'O5 traverse et scelle profond sous le panier',
+      off: csSeal,
+      ballCarrier: 'O1',
+      annotations: [
+        { type: 'cut', fromId: 'O5', toId: null, from: csScreen.O5, to: csSeal.O5 } as Annotation,
+        { type: 'cut', fromId: 'O3', toId: null, from: csScreen.O3, to: csSeal.O3 } as Annotation,
+      ],
+    },
+    {
+      label: 'Passe intérieure O1 → O5 pour 2pts sûrs',
+      off: csFeed,
+      ballCarrier: 'O5',
+      annotations: [
+        { type: 'pass', fromId: 'O1', toId: 'O5', from: csSeal.O1, to: csFeed.O5 } as Annotation,
+      ],
+    },
+  ],
+};
+
+// ============================================================
+// 10. ATO — STAGGER FLARE (3 POINTS AILE AU BUZZER)
+// ============================================================
+const sf2Setup: AttackerPositions = {
+  O1: { x: 245, y: 390 }, // meneur passeur côté gauche
+  O2: { x: 350, y: 270 }, // tireur au coude / slot (va utiliser le double flare !)
+  O3: { x: 75, y: 120 },  // coin gauche
+  O4: { x: 405, y: 235 }, // 1er écran flare
+  O5: { x: 465, y: 215 }, // 2e écran flare en échelon
+};
+
+const sf2Set: AttackerPositions = {
+  ...sf2Setup,
+  O2: { x: 435, y: 295 }, // O2 contourne le 1er écran flare d'O4 vers la droite
+  O1: { x: 275, y: 380 }, // O1 ouvre l'angle de skip pass
+};
+
+const sf2Fade: AttackerPositions = {
+  ...sf2Set,
+  O2: { x: 525, y: 260 }, // O2 sort du 2e écran flare grand ouvert à 3pts !
+  O4: { x: 325, y: 145 }, // O4 roule vers le cercle en sécurité
+};
+
+const sf2Pass: AttackerPositions = {
+  ...sf2Fade,
+  O2: { x: 530, y: 255 }, // passe O1 → O2 pour le tir à 3 points ouvert
+};
+
+const ATO_STAGGER_FLARE: Template = {
+  id: 'ato-stagger-flare',
+  name: 'ATO · Stagger Flare (3pts aile)',
+  tags: ['ato', 'flare', 'stagger', 'shooter', 'fin-de-match'],
+  description:
+    "Double écran flare en échelon (O4 + O5) dessiné après temps-mort pour libérer le meilleur tireur " +
+    "O2 en reculant derrière la ligne à 3 points à l'aile droite.",
+  defenseInitial: defaultDef(sf2Setup),
+  steps: [
+    { label: 'Setup ATO Stagger Flare', off: sf2Setup, ballCarrier: 'O1', annotations: [] },
+    {
+      label: 'O2 contourne le 1er écran flare d’O4',
+      off: sf2Set,
+      ballCarrier: 'O1',
+      annotations: [
+        { type: 'screen', fromId: 'O4', toId: null, from: sf2Setup.O4, to: { x: sf2Setup.O4.x, y: sf2Setup.O4.y - 18 } } as Annotation,
+        { type: 'screen', fromId: 'O5', toId: null, from: sf2Setup.O5, to: { x: sf2Setup.O5.x, y: sf2Setup.O5.y - 18 } } as Annotation,
+        { type: 'cut', fromId: 'O2', toId: null, from: sf2Setup.O2, to: sf2Set.O2 } as Annotation,
+        { type: 'dribble', fromId: 'O1', toId: null, from: sf2Setup.O1, to: sf2Set.O1 } as Annotation,
+      ],
+    },
+    {
+      label: 'O2 sort du 2e écran flare grand ouvert à 3pts',
+      off: sf2Fade,
+      ballCarrier: 'O1',
+      annotations: [
+        { type: 'cut', fromId: 'O2', toId: null, from: sf2Set.O2, to: sf2Fade.O2 } as Annotation,
+        { type: 'cut', fromId: 'O4', toId: null, from: sf2Set.O4, to: sf2Fade.O4 } as Annotation,
+      ],
+    },
+    {
+      label: 'Skip pass O1 → O2 pour le 3 points décisif',
+      off: sf2Pass,
+      ballCarrier: 'O2',
+      annotations: [
+        { type: 'pass', fromId: 'O1', toId: 'O2', from: sf2Fade.O1, to: sf2Pass.O2 } as Annotation,
+      ],
+    },
+  ],
+};
+
+// ============================================================
+// 11. ATO — QUICK GHOST SLIP (2 SECONDES À JOUER)
+// ============================================================
+const gsSetup: AttackerPositions = {
+  O1: { x: 300, y: 405 }, // porteur en tête
+  O2: { x: 105, y: 270 }, // aile gauche (spacing)
+  O3: { x: 485, y: 270 }, // ailier tireur qui sprinte en ghost screen éclair !
+  O4: { x: 75, y: 120 },  // coin gauche
+  O5: { x: 525, y: 120 }, // coin droit
+};
+
+const gsGhost: AttackerPositions = {
+  ...gsSetup,
+  O3: { x: 365, y: 345 }, // O3 sprinte feinter un ball screen éclair sur D1
+  O1: { x: 255, y: 365 }, // O1 feinte de refuser puis attaque l'axe
+};
+
+const gsPop: AttackerPositions = {
+  ...gsGhost,
+  O1: { x: 275, y: 265 }, // O1 fixe deux défenseurs dans la raquette
+  O3: { x: 445, y: 345 }, // O3 pop instantanément derrière l'arc !
+};
+
+const gsPass: AttackerPositions = {
+  ...gsPop,
+  O3: { x: 455, y: 340 }, // passe O1 → O3 en rythme pour le tir au buzzer
+};
+
+const ATO_GHOST_SLIP: Template = {
+  id: 'ato-ghost-slip',
+  name: 'ATO · Quick Ghost (2 secondes)',
+  tags: ['ato', 'ghost', 'shooter', 'fin-de-match', 'pnr'],
+  description:
+    "Système éclair pour moins de 3 secondes au chrono : faux écran (ghost) express d'O3 qui " +
+    "ressort immédiatement derrière l'arc pendant qu'O1 attaque pour provoquer l'hésitation du switch.",
+  defenseInitial: defaultDef(gsSetup),
+  steps: [
+    { label: 'Setup Quick Ghost (5-Out)', off: gsSetup, ballCarrier: 'O1', annotations: [] },
+    {
+      label: 'O3 sprinte feinter le ghost screen sur D1',
+      off: gsGhost,
+      ballCarrier: 'O1',
+      annotations: [
+        { type: 'cut', fromId: 'O3', toId: null, from: gsSetup.O3, to: gsGhost.O3 } as Annotation,
+        { type: 'dribble', fromId: 'O1', toId: null, from: gsSetup.O1, to: gsGhost.O1 } as Annotation,
+      ],
+    },
+    {
+      label: 'O1 attaque l’axe, O3 pop instantanément à 3pts',
+      off: gsPop,
+      ballCarrier: 'O1',
+      annotations: [
+        { type: 'dribble', fromId: 'O1', toId: null, from: gsGhost.O1, to: gsPop.O1 } as Annotation,
+        { type: 'cut', fromId: 'O3', toId: null, from: gsGhost.O3, to: gsPop.O3 } as Annotation,
+      ],
+    },
+    {
+      label: 'Passe éclair O1 → O3 pour tir 3 points',
+      off: gsPass,
+      ballCarrier: 'O3',
+      annotations: [
+        { type: 'pass', fromId: 'O1', toId: 'O3', from: gsPop.O1, to: gsPass.O3 } as Annotation,
+      ],
+    },
+  ],
+};
+
+// ============================================================
+// 12. PRESS BREAKER — TRIANGLE 2-1-2 (SORTIE LONGUE)
+// ============================================================
+const p2Setup: AttackerPositions = {
+  O1: { x: 225, y: 500 }, // garde gauche (2 arrières bas)
+  O2: { x: 375, y: 500 }, // garde droit
+  O3: { x: 105, y: 315 }, // aile gauche profonde
+  O4: { x: 300, y: 355 }, // relais axial (1 au milieu)
+  O5: { x: 485, y: 215 }, // finisseur profond côté droit
+};
+
+const p2Swing: AttackerPositions = {
+  ...p2Setup,
+  O2: { x: 405, y: 455 }, // renversement O1 → O2 pour déplacer la 1re ligne de presse
+  O4: { x: 340, y: 345 }, // O4 se montre au milieu dans la fenêtre
+};
+
+const p2Mid: AttackerPositions = {
+  ...p2Swing,
+  O4: { x: 315, y: 310 }, // O4 reçoit au milieu et pivote face au panier
+  O5: { x: 425, y: 145 }, // O5 plonge attaquer le panier côté droit
+  O3: { x: 145, y: 175 }, // O3 sprinte équilibrer côté gauche
+};
+
+const p2Finish: AttackerPositions = {
+  ...p2Mid,
+  O5: { x: 345, y: 115 }, // passe longue O4 → O5 en supériorité numérique
+};
+
+const ATO_PRESS_212: Template = {
+  id: 'ato-press-212',
+  name: 'Press Breaker · 2-1-2 (Sortie rapide)',
+  tags: ['ato', 'press-break', 'anti-trap', 'passe', 'transition'],
+  description:
+    "Sortie de presse en 2-1-2 : renversement entre les deux arrières O1 → O2 pour désorganiser " +
+    "la première rideau, entrée au milieu sur O4 puis passe profonde vers O5 en surnombre.",
+  defenseInitial: defaultDef(p2Setup),
+  steps: [
+    { label: 'Setup Press Breaker 2-1-2', off: p2Setup, ballCarrier: 'O1', annotations: [] },
+    {
+      label: 'Renversement O1 → O2 (déplace le 1er rideau)',
+      off: p2Swing,
+      ballCarrier: 'O2',
+      annotations: [
+        { type: 'pass', fromId: 'O1', toId: 'O2', from: p2Setup.O1, to: p2Swing.O2 } as Annotation,
+        { type: 'cut', fromId: 'O2', toId: null, from: p2Setup.O2, to: p2Swing.O2 } as Annotation,
+        { type: 'cut', fromId: 'O4', toId: null, from: p2Setup.O4, to: p2Swing.O4 } as Annotation,
+      ],
+    },
+    {
+      label: 'Entrée au milieu O2 → O4, O3 et O5 sprintent',
+      off: p2Mid,
+      ballCarrier: 'O4',
+      annotations: [
+        { type: 'pass', fromId: 'O2', toId: 'O4', from: p2Swing.O2, to: p2Mid.O4 } as Annotation,
+        { type: 'cut', fromId: 'O5', toId: null, from: p2Swing.O5, to: p2Mid.O5 } as Annotation,
+        { type: 'cut', fromId: 'O3', toId: null, from: p2Swing.O3, to: p2Mid.O3 } as Annotation,
+      ],
+    },
+    {
+      label: 'Passe profonde O4 → O5 vers le cercle',
+      off: p2Finish,
+      ballCarrier: 'O5',
+      annotations: [
+        { type: 'cut', fromId: 'O5', toId: null, from: p2Mid.O5, to: p2Finish.O5 } as Annotation,
+        { type: 'pass', fromId: 'O4', toId: 'O5', from: p2Mid.O4, to: p2Finish.O5 } as Annotation,
+      ],
+    },
+  ],
+};
+
+// ============================================================
 // EXPORT
 // ============================================================
 
@@ -578,4 +853,8 @@ export const ATO_SPECIAL_TEMPLATES: Template[] = [
   ATO_SLIP_SWITCH,
   ATO_PRESS_DIAMOND,
   ATO_PRESS_MIDDLE_FLASH,
+  ATO_CROSS_SEAL,
+  ATO_STAGGER_FLARE,
+  ATO_GHOST_SLIP,
+  ATO_PRESS_212,
 ];
