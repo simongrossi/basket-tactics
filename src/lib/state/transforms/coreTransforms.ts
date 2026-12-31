@@ -54,8 +54,14 @@ export function loadTemplate(s: AppState, template: Template): AppState {
       template.defenseSystem === 'zone' && template.zoneType
         ? { ...s.zoneConfig, type: template.zoneType }
         : s.zoneConfig,
-    // Drills : masquer la défense pour ne montrer que les courses attaquantes.
-    showDefenders: template.hideDefenseOnLoad ? false : s.showDefenders,
+    // Drills : masquer la défense pour ne montrer que les courses attaquantes
+    // (et la réafficher explicitement si un drill défensif pose `false`).
+    showDefenders:
+      template.hideDefenseOnLoad === true
+        ? false
+        : template.hideDefenseOnLoad === false
+          ? true
+          : s.showDefenders,
   };
 }
 

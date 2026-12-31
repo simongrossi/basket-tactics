@@ -2,14 +2,16 @@
 
 Format des templates et procédure pour en ajouter.
 
-## Modèles fournis (31 au 2026-09-22)
+## Modèles fournis (55 au 2026-12-31)
 
 | Fichier | Contenu |
 |---|---|
-| [`templates.ts`](../src/lib/data/templates.ts) | 10 sets classiques (`CLASSIC_TEMPLATES` : PNR central, Horns flare, Pindown coin, Spain PNR, UCLA, Floppy, Hammer, Iverson, Stagger, PNR aile) + modèles du labo d'écrans (`LAB_TEMPLATES`, niveau Développement) |
+| [`templates.ts`](../src/lib/data/templates.ts) | 10 sets historiques (`CORE_SET_TEMPLATES` : PNR central, Horns flare, Pindown coin, Spain PNR, UCLA, Floppy, Hammer, Iverson, Stagger, PNR aile) + regroupement par catégories (`TEMPLATE_CATEGORY_GROUPS`) + modèles du labo d'écrans (`LAB_TEMPLATES`, niveau Développement) |
+| [`modernSetsTemplates.ts`](../src/lib/data/modernSetsTemplates.ts) | 12 sets modernes NBA / Euroleague (Pistol 21, Chicago/Zoom, Horns twist, Horns chest, Ram PNR, Double drag, Step-up PNR, Ghost screen, Warriors Post split, Diamond, Loop, Elevator doors demi-terrain) |
+| [`motionTemplates.ts`](../src/lib/data/motionTemplates.ts) | 6 attaques en mouvement et continuité (Princeton Chin, Princeton Point, Flex, 5-Out Pass & Cut, Triangle, Delay) |
+| [`antiZoneTemplates.ts`](../src/lib/data/antiZoneTemplates.ts) | 6 attaques de zone avec lectures multi-niveaux (2-3 surcharge, 2-3 high post, 2-3 screen the zone, 1-3-1 short corner, 3-2 coins & baseline, Matchup écran & relais) |
 | [`inboundTemplates.ts`](../src/lib/data/inboundTemplates.ts) | 17 remises en jeu BLOB / SLOB |
-| [`antiZoneTemplates.ts`](../src/lib/data/antiZoneTemplates.ts) | 3 attaques de zone avec lectures |
-| [`drillScenarios.ts`](../src/lib/data/drillScenarios.ts) | Exercice Philadelphia |
+| [`drillScenarios.ts`](../src/lib/data/drillScenarios.ts) | 4 exercices animés (Philadelphia, Tresse à 3, Shell Drill 4c4, Give & Go + Fill) |
 
 ## Convention d'écriture des étapes (important)
 
@@ -142,8 +144,8 @@ export const CLASSIC_TEMPLATES: Template[] = [/* … */, MY_ACTION];
 
 ## Modèles à ajouter (backlog)
 
-Voir [IDEAS.md](../IDEAS.md). Restent : PNR step-up / step-back, Princeton
-chin, Pistol ; presets de zone (2-3 avec trappes, 1-3-1, matchup).
+Voir [IDEAS.md](../IDEAS.md). Pistes suivantes : press breakers terrain complet
+(1-2-1-1 / Diamond), presets de zone avec trappes, variantes ATO fin de match.
 
 ## Tester un template
 

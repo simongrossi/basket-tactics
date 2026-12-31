@@ -488,6 +488,466 @@ const ANTI_ZONE_SHORTCORNER_131: Template = {
 };
 
 // ============================================================
+// 4. SCREEN THE ZONE vs ZONE 2-3
+// ============================================================
+//
+// Principe : on pose un écran directement sur l'ailier bas de la 2-3
+// (qui doit défendre le coin). Privé de son closeout, le tireur O3 se
+// retrouve grand ouvert dans le coin fort ; si le pivot de la zone
+// sort compenser, le poseur O4 roule seul sous le cercle.
+// ------------------------------------------------------------
+
+const szSetup: AttackerPositions = {
+  O1: { x: 300, y: 390 }, // meneur en tête
+  O2: { x: 480, y: 280 }, // aile droite
+  O3: { x: 545, y: 115 }, // tireur au coin droit
+  O4: { x: 395, y: 155 }, // poste 4 prêt à bloquer l'ailier bas de la zone
+  O5: { x: 215, y: 135 }, // pivot côté faible (rebond / dunker spot)
+};
+
+const szPass: AttackerPositions = {
+  ...szSetup,
+  O4: { x: 455, y: 140 }, // O4 scelle l'ailier bas de la 2-3 vers l'intérieur
+};
+
+const szCorner: AttackerPositions = {
+  ...szPass,
+  O3: { x: 545, y: 100 }, // O3 s'ouvre au coin droit pour le catch-and-shoot
+};
+
+const szSeal: AttackerPositions = {
+  ...szCorner,
+  O4: { x: 385, y: 105 }, // O4 glisse vers le panier si le pivot sort aider
+};
+
+const ANTI_ZONE_SCREEN_23: Template = {
+  id: 'az-screen-zone-23',
+  name: 'Anti-zone 2-3 — Screen the zone',
+  tags: ['anti-zone', 'zone', 'screen', 'shooter', 'lecture'],
+  description:
+    "Écran sur la zone 2-3 : O1 sert O2 à l'aile pendant qu'O4 bloque l'ailier bas de la 2-3 pour " +
+    "libérer un tir à 3 points grand ouvert d'O3 dans le coin. Lectures : si le pivot sort → passe " +
+    "intérieure à O4 ; si le côté fort ferme → renversement côté faible.",
+  defenseSystem: 'zone',
+  zoneType: 'zone-2-3',
+  defenseInitial: getZoneInitialPositions('zone-2-3'),
+  scriptedActions: [
+    {
+      kind: 'offensive',
+      id: 'az-sz-1',
+      type: 'pass',
+      params: { from: 'O1', to: 'O2' },
+      label: 'Passe à l’aile droite',
+    },
+    {
+      kind: 'offensive',
+      id: 'az-sz-2',
+      type: 'pin-down',
+      params: { screener: 'O4', cutter: 'O3' },
+      label: 'O4 bloque l’ailier bas de la zone',
+    },
+    {
+      kind: 'offensive',
+      id: 'az-sz-3',
+      type: 'pass',
+      params: { from: 'O2', to: 'O3' },
+      label: 'Passe coin ouvert O2 → O3',
+    },
+    {
+      kind: 'offensive',
+      id: 'az-sz-4',
+      type: 'shoot',
+      params: { shooter: 'O3' },
+      label: 'Tir 3 points coin',
+    },
+  ],
+  scenarioBranches: [
+    {
+      id: 'az-sz-b1',
+      label: 'Si le pivot sort contester le coin',
+      divergeAfterActionId: 'az-sz-3',
+      actions: [
+        {
+          kind: 'offensive',
+          id: 'az-sz-b1-1',
+          type: 'basket-cut',
+          params: { cutter: 'O4' },
+          label: 'O4 scelle et plonge sous le cercle',
+        },
+        {
+          kind: 'offensive',
+          id: 'az-sz-b1-2',
+          type: 'pass',
+          params: { from: 'O3', to: 'O4' },
+          label: 'Passe courte O3 → O4',
+        },
+        {
+          kind: 'offensive',
+          id: 'az-sz-b1-3',
+          type: 'shoot',
+          params: { shooter: 'O4' },
+          label: 'Finition près du cercle',
+        },
+      ],
+    },
+    {
+      id: 'az-sz-b2',
+      label: 'Si le coin est coupé',
+      divergeAfterActionId: 'az-sz-2',
+      actions: [
+        {
+          kind: 'offensive',
+          id: 'az-sz-b2-1',
+          type: 'pass',
+          params: { from: 'O2', to: 'O1' },
+          label: 'Ressortie vers l’axe',
+        },
+        {
+          kind: 'offensive',
+          id: 'az-sz-b2-2',
+          type: 'shoot',
+          params: { shooter: 'O1' },
+          label: 'Tir 3 points en rythme',
+        },
+      ],
+    },
+  ],
+  steps: [
+    {
+      label: 'Setup — Screen the zone face à la 2-3',
+      off: szSetup,
+      ballCarrier: 'O1',
+      annotations: [],
+    },
+    {
+      label: 'O1 → O2, O4 bloque l’ailier bas de la zone',
+      off: szPass,
+      ballCarrier: 'O2',
+      annotations: [
+        { type: 'pass', fromId: 'O1', toId: 'O2', from: szSetup.O1, to: szSetup.O2 } as Annotation,
+        { type: 'cut', fromId: 'O4', toId: null, from: szSetup.O4, to: szPass.O4 } as Annotation,
+        { type: 'screen', fromId: 'O4', toId: null, from: szPass.O4, to: { x: szPass.O4.x + 18, y: szPass.O4.y } } as Annotation,
+      ],
+    },
+    {
+      label: 'Passe O2 → O3 grand ouvert dans le coin',
+      off: szCorner,
+      ballCarrier: 'O3',
+      annotations: [
+        { type: 'pass', fromId: 'O2', toId: 'O3', from: szPass.O2, to: szCorner.O3 } as Annotation,
+        { type: 'cut', fromId: 'O3', toId: null, from: szPass.O3, to: szCorner.O3 } as Annotation,
+      ],
+    },
+    {
+      label: 'O4 scelle vers le cercle (option passe intérieure)',
+      off: szSeal,
+      ballCarrier: 'O3',
+      annotations: [
+        { type: 'cut', fromId: 'O4', toId: null, from: szCorner.O4, to: szSeal.O4 } as Annotation,
+      ],
+    },
+  ],
+};
+
+// ============================================================
+// 5. ATTAQUE DE ZONE 3-2 — COINS & BASELINE
+// ============================================================
+//
+// Principe : la zone 3-2 verrouille le périmètre haut (3 extérieurs)
+// mais n'a que 2 défenseurs bas pour couvrir toute la ligne de fond et
+// les deux coins. On étire les 2 bas avec deux joueurs dans les coins
+// + un flash baseline d'O5 entre les deux intérieurs.
+// ------------------------------------------------------------
+
+const z32Setup: AttackerPositions = {
+  O1: { x: 300, y: 395 }, // meneur en tête
+  O2: { x: 485, y: 290 }, // aile droite
+  O3: { x: 545, y: 110 }, // coin droit (point faible de la 3-2)
+  O4: { x: 55, y: 110 },  // coin gauche (étire le 2e intérieur)
+  O5: { x: 255, y: 145 }, // pivot côté faible → flasher au cœur de la baseline
+};
+
+const z32Wing: AttackerPositions = {
+  ...z32Setup,
+  O5: { x: 365, y: 115 }, // O5 glisse au short corner droit entre les 2 bas
+};
+
+const z32Corner: AttackerPositions = {
+  ...z32Wing,
+  O3: { x: 545, y: 95 },  // O3 reçoit dans le coin droit (force le bas droit à sortir)
+  O5: { x: 380, y: 95 },  // O5 se place en appui court
+};
+
+const z32Feed: AttackerPositions = {
+  ...z32Corner,
+  O5: { x: 335, y: 95 },  // O5 reçoit seul face au panier
+};
+
+const ANTI_ZONE_OVERLOAD_32: Template = {
+  id: 'az-overload-32',
+  name: 'Anti-zone 3-2 — Coins & baseline',
+  tags: ['anti-zone', 'zone', 'zone-3-2', 'overload', 'lecture'],
+  description:
+    "Exploitation de la faiblesse structurelle de la zone 3-2 : seulement 2 défenseurs en bas pour " +
+    "tenir les deux coins et la raquette. Entrée dans le coin fort sur O3 pour faire sortir le bas droit, " +
+    "puis passe intérieure sur O5 qui glisse baseline (ou skip vers O4 au coin opposé).",
+  defenseSystem: 'zone',
+  zoneType: 'zone-3-2',
+  defenseInitial: getZoneInitialPositions('zone-3-2'),
+  scriptedActions: [
+    {
+      kind: 'offensive',
+      id: 'az-32-1',
+      type: 'pass',
+      params: { from: 'O1', to: 'O2' },
+      label: 'Passe à l’aile droite',
+    },
+    {
+      kind: 'offensive',
+      id: 'az-32-2',
+      type: 'pass',
+      params: { from: 'O2', to: 'O3' },
+      label: 'Entrée coin droit (étire la ligne basse)',
+    },
+    {
+      kind: 'offensive',
+      id: 'az-32-3',
+      type: 'flash-cut',
+      params: { cutter: 'O5', targetZone: 'short-corner-right' },
+      label: 'O5 glisse baseline derrière le bas droit',
+    },
+    {
+      kind: 'offensive',
+      id: 'az-32-4',
+      type: 'pass',
+      params: { from: 'O3', to: 'O5' },
+      label: 'Passe intérieure O3 → O5',
+    },
+    {
+      kind: 'offensive',
+      id: 'az-32-5',
+      type: 'shoot',
+      params: { shooter: 'O5' },
+      label: 'Finition près du cercle',
+    },
+  ],
+  scenarioBranches: [
+    {
+      id: 'az-32-b1',
+      label: 'Si le 2e intérieur bas aide sur O5',
+      divergeAfterActionId: 'az-32-4',
+      actions: [
+        {
+          kind: 'offensive',
+          id: 'az-32-b1-1',
+          type: 'kick-out',
+          params: { from: 'O5', to: 'O4' },
+          label: 'Kick-out coin faible O5 → O4',
+        },
+        {
+          kind: 'offensive',
+          id: 'az-32-b1-2',
+          type: 'shoot',
+          params: { shooter: 'O4' },
+          label: 'Tir 3pts coin opposé',
+        },
+      ],
+    },
+    {
+      id: 'az-32-b2',
+      label: 'Si le bas droit reste collé dans la raquette',
+      divergeAfterActionId: 'az-32-2',
+      actions: [
+        {
+          kind: 'offensive',
+          id: 'az-32-b2-1',
+          type: 'shoot',
+          params: { shooter: 'O3' },
+          label: 'Tir 3pts coin ouvert',
+        },
+      ],
+    },
+  ],
+  steps: [
+    {
+      label: 'Setup — 2 coins occupés face à la 3-2',
+      off: z32Setup,
+      ballCarrier: 'O1',
+      annotations: [],
+    },
+    {
+      label: 'O1 → O2, O5 traverse vers la baseline droite',
+      off: z32Wing,
+      ballCarrier: 'O2',
+      annotations: [
+        { type: 'pass', fromId: 'O1', toId: 'O2', from: z32Setup.O1, to: z32Setup.O2 } as Annotation,
+        { type: 'cut', fromId: 'O5', toId: null, from: z32Setup.O5, to: z32Wing.O5 } as Annotation,
+      ],
+    },
+    {
+      label: 'Passe O2 → O3 dans le coin fort',
+      off: z32Corner,
+      ballCarrier: 'O3',
+      annotations: [
+        { type: 'pass', fromId: 'O2', toId: 'O3', from: z32Wing.O2, to: z32Corner.O3 } as Annotation,
+        { type: 'cut', fromId: 'O3', toId: null, from: z32Wing.O3, to: z32Corner.O3 } as Annotation,
+      ],
+    },
+    {
+      label: 'Passe intérieure O3 → O5 dans le dos du bas droit',
+      off: z32Feed,
+      ballCarrier: 'O5',
+      annotations: [
+        { type: 'pass', fromId: 'O3', toId: 'O5', from: z32Corner.O3, to: z32Feed.O5 } as Annotation,
+        { type: 'cut', fromId: 'O5', toId: null, from: z32Corner.O5, to: z32Feed.O5 } as Annotation,
+      ],
+    },
+  ],
+};
+
+// ============================================================
+// 6. ATTAQUE DE ZONE MATCHUP — COUPES & ÉCRAN CÔTÉ FAIBLE
+// ============================================================
+//
+// Principe : une zone matchup repose sur les passages de relais entre
+// défenseurs. En combinant une coupe dans l'axe et un écran côté faible
+// (screen away), on force deux relais simultanés pour créer un décalage.
+// ------------------------------------------------------------
+
+const zmSetup: AttackerPositions = {
+  O1: { x: 300, y: 390 }, // meneur en tête
+  O2: { x: 480, y: 280 }, // aile droite
+  O3: { x: 120, y: 280 }, // aile gauche (futur tireur)
+  O4: { x: 220, y: 180 }, // poste gauche (poseur du screen away)
+  O5: { x: 380, y: 145 }, // poste bas droit
+};
+
+const zmEntry: AttackerPositions = {
+  ...zmSetup,
+  O1: { x: 215, y: 325 }, // O1 passe à O2 puis va poser un écran côté faible
+  O5: { x: 310, y: 245 }, // O5 flash au nail (stresse les relais)
+};
+
+const zmScreen: AttackerPositions = {
+  ...zmEntry,
+  O1: { x: 165, y: 295 }, // O1 pose un écran flare / screen away pour O3
+  O3: { x: 205, y: 365 }, // O3 ressort au sommet gauche libre de tout relais
+};
+
+const zmSwing: AttackerPositions = {
+  ...zmScreen,
+  O3: { x: 220, y: 370 }, // O2 renverse sur O3 ouvert à 3pts (ou entrée nail O5)
+};
+
+const ANTI_ZONE_MATCHUP_CUT: Template = {
+  id: 'az-matchup-cut',
+  name: 'Anti-zone Matchup — Écran & relais',
+  tags: ['anti-zone', 'zone', 'matchup', 'off-ball', 'lecture'],
+  description:
+    "Attaque d'une zone matchup par surcharge des relais : passe à l'aile O2, flash simultané d'O5 " +
+    "au poste haut et écran côté faible d'O1 pour O3 afin de provoquer une erreur de communication.",
+  defenseSystem: 'zone',
+  zoneType: 'zone-matchup',
+  defenseInitial: getZoneInitialPositions('zone-matchup'),
+  scriptedActions: [
+    {
+      kind: 'offensive',
+      id: 'az-mu-1',
+      type: 'pass',
+      params: { from: 'O1', to: 'O2' },
+      label: 'Passe à l’aile droite',
+    },
+    {
+      kind: 'offensive',
+      id: 'az-mu-2',
+      type: 'flash-cut',
+      params: { cutter: 'O5', targetZone: 'nail' },
+      label: 'O5 flash au poste haut (fixe les relais)',
+    },
+    {
+      kind: 'offensive',
+      id: 'az-mu-3',
+      type: 'flare-screen',
+      params: { screener: 'O1', cutter: 'O3' },
+      label: 'Écran côté faible O1 pour O3',
+    },
+    {
+      kind: 'offensive',
+      id: 'az-mu-4',
+      type: 'pass',
+      params: { from: 'O2', to: 'O3' },
+      label: 'Renversement O2 → O3',
+    },
+    {
+      kind: 'offensive',
+      id: 'az-mu-5',
+      type: 'shoot',
+      params: { shooter: 'O3' },
+      label: 'Tir ouvert à 3 points',
+    },
+  ],
+  scenarioBranches: [
+    {
+      id: 'az-mu-b1',
+      label: 'Si la matchup sort sur O3 et ouvre le nail',
+      divergeAfterActionId: 'az-mu-2',
+      actions: [
+        {
+          kind: 'offensive',
+          id: 'az-mu-b1-1',
+          type: 'pass',
+          params: { from: 'O2', to: 'O5' },
+          label: 'Entrée au poste haut O2 → O5',
+        },
+        {
+          kind: 'offensive',
+          id: 'az-mu-b1-2',
+          type: 'shoot',
+          params: { shooter: 'O5' },
+          label: 'Tir mi-distance au nail',
+        },
+      ],
+    },
+  ],
+  steps: [
+    {
+      label: 'Setup face à la zone Matchup',
+      off: zmSetup,
+      ballCarrier: 'O1',
+      annotations: [],
+    },
+    {
+      label: 'O1 → O2, O5 flash au nail, O1 glisse côté faible',
+      off: zmEntry,
+      ballCarrier: 'O2',
+      annotations: [
+        { type: 'pass', fromId: 'O1', toId: 'O2', from: zmSetup.O1, to: zmSetup.O2 } as Annotation,
+        { type: 'cut', fromId: 'O1', toId: null, from: zmSetup.O1, to: zmEntry.O1 } as Annotation,
+        { type: 'cut', fromId: 'O5', toId: null, from: zmSetup.O5, to: zmEntry.O5 } as Annotation,
+      ],
+    },
+    {
+      label: 'Écran côté faible d’O1 pour libérer O3',
+      off: zmScreen,
+      ballCarrier: 'O2',
+      annotations: [
+        { type: 'cut', fromId: 'O1', toId: null, from: zmEntry.O1, to: zmScreen.O1 } as Annotation,
+        { type: 'screen', fromId: 'O1', toId: null, from: zmScreen.O1, to: { x: zmScreen.O1.x - 16, y: zmScreen.O1.y + 8 } } as Annotation,
+        { type: 'cut', fromId: 'O3', toId: null, from: zmEntry.O3, to: zmScreen.O3 } as Annotation,
+      ],
+    },
+    {
+      label: 'Skip pass O2 → O3 en retard de relais',
+      off: zmSwing,
+      ballCarrier: 'O3',
+      annotations: [
+        { type: 'pass', fromId: 'O2', toId: 'O3', from: zmScreen.O2, to: zmSwing.O3 } as Annotation,
+      ],
+    },
+  ],
+};
+
+// ============================================================
 // EXPORT
 // ============================================================
 
@@ -495,4 +955,7 @@ export const ANTI_ZONE_TEMPLATES: Template[] = [
   ANTI_ZONE_OVERLOAD_23,
   ANTI_ZONE_HIGHPOST_23,
   ANTI_ZONE_SHORTCORNER_131,
+  ANTI_ZONE_SCREEN_23,
+  ANTI_ZONE_OVERLOAD_32,
+  ANTI_ZONE_MATCHUP_CUT,
 ];

@@ -4,7 +4,12 @@ import { useInterfaceLevel } from './interface/InterfaceLevel';
 
 import { useEffect, useId, useRef, useState, useMemo } from 'react';
 import { Search, X } from 'lucide-react';
-import { CLASSIC_TEMPLATES, LAB_TEMPLATES, type Template } from '@/lib/data/templates';
+import {
+  CLASSIC_TEMPLATES,
+  LAB_TEMPLATES,
+  TEMPLATE_CATEGORY_GROUPS,
+  type Template,
+} from '@/lib/data/templates';
 import type { UserLibrary, SavedSystem, SavedFolder } from '@/lib/data/library';
 import type { Step, AttackerId } from '@/lib/types';
 import { collectTagCounts, normalizeTag } from '@/lib/data/library';
@@ -83,10 +88,18 @@ export function LibraryModal(props: LibraryModalProps) {
   }, [onClose, renameTarget, showSaveDialog]);
 
   // Données du dossier sélectionné.
+  const selectedCategoryGroup =
+    TEMPLATE_CATEGORY_GROUPS.find((g) => g.id === selectedFolderId) ?? null;
   const isClassic = selectedFolderId === CLASSIC_FOLDER_ID || (!development && selectedFolderId === LAB_FOLDER_ID);
   const isLab = development && selectedFolderId === LAB_FOLDER_ID;
-  const isReadOnlyFolder = isClassic || isLab;
-  const templatesForFolder = isClassic ? CLASSIC_TEMPLATES : isLab ? LAB_TEMPLATES : [];
+  const isReadOnlyFolder = isClassic || isLab || selectedCategoryGroup !== null;
+  const templatesForFolder = selectedCategoryGroup
+    ? selectedCategoryGroup.templates
+    : isClassic
+      ? CLASSIC_TEMPLATES
+      : isLab
+        ? LAB_TEMPLATES
+        : [];
   const userFolder = library.folders.find((f) => f.id === selectedFolderId) ?? null;
 
   // Tous les tags présents (suggestions d'autocomplete partagées par les
@@ -245,12 +258,24 @@ export function LibraryModal(props: LibraryModalProps) {
               background: 'var(--bt-sidebar-bg)',
             }}
           >
+            <div style={{ fontSize: 9, color: '#78716c', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: 2, paddingLeft: 4 }}>
+              Playbook intégré
+            </div>
             <FolderRow
-              label={`📦 Systèmes classiques`}
+              label={`📦 Tous les systèmes`}
               count={CLASSIC_TEMPLATES.length}
               active={selectedTag === null && isClassic}
               onClick={() => { setSelectedTag(null); setSelectedFolderId(CLASSIC_FOLDER_ID); }}
             />
+            {TEMPLATE_CATEGORY_GROUPS.map((group) => (
+              <FolderRow
+                key={group.id}
+                label={group.label}
+                count={group.templates.length}
+                active={selectedTag === null && selectedFolderId === group.id}
+                onClick={() => { setSelectedTag(null); setSelectedFolderId(group.id); }}
+              />
+            ))}
             {development && <FolderRow
               label={`🧪 Lab dev`}
               count={LAB_TEMPLATES.length}
@@ -584,9 +609,11 @@ export function LibraryModal(props: LibraryModalProps) {
             ) : isReadOnlyFolder ? (
               <>
                 <div style={{ fontSize: 11, color: '#78716c' }}>
-                  {isClassic
-                    ? "Systèmes prêts à l'emploi (lecture seule). Clic pour charger."
-                    : "Bancs de test exhaustifs des écrans — outils dev. Chaque template = un scénario continu (≤ 18 s) pour valider visuellement les comportements engine."}
+                  {selectedCategoryGroup
+                    ? selectedCategoryGroup.description
+                    : isClassic
+                      ? "Systèmes prêts à l'emploi (lecture seule). Clic pour charger."
+                      : "Bancs de test exhaustifs des écrans — outils dev. Chaque template = un scénario continu (≤ 18 s) pour valider visuellement les comportements engine."}
                 </div>
                 <div
                   style={{

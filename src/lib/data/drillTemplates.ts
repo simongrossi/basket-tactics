@@ -59,4 +59,39 @@ export const DRILL_TEMPLATES: DrillTemplate[] = [
       "Clés : décision avant la ligne des LF, occuper les 3 couloirs, finir des " +
       "deux mains. Erreur fréquente : sur-dribble / forcer le 1er tir.",
   },
+  {
+    kind: 'free',
+    category: 'Transition',
+    title: 'Tresse à 3 (3-Man Weave)',
+    durationMin: 10,
+    templateId: 'drill-3man-weave',
+    notes:
+      "Classique d'échauffement collectif : 3 couloirs (axe + 2 ailes).\n" +
+      "Règle d'or : passe puis cours DERRIÈRE le joueur à qui tu viens de passer.\n" +
+      "Enchaîner jusqu'au layup sans poser le ballon au sol (zéro dribble).\n" +
+      "Clés : passes tendues devant la course, regard vers la cible, finition main extérieure.",
+  },
+  {
+    kind: 'free',
+    category: 'Défense',
+    title: 'Shell Drill 4c4 (aide & rotation)',
+    durationMin: 15,
+    templateId: 'drill-shell-4v4',
+    notes:
+      "Exercice fondamental de défense collective homme-à-homme (4c4 demi-terrain).\n" +
+      "1) Faire circuler la balle d'aile en aile : repositionnement instantané côté ballon / côté aide (ligne de panier).\n" +
+      "2) Pénétration baseline : aide du bas côté faible + rotation vers le coin.\n" +
+      "Clés : parler (« ballon ! », « aide ! »), voir le ballon ET son joueur, sauter vers la balle sur chaque passe.",
+  },
+  {
+    kind: 'free',
+    category: 'Jeu sans ballon',
+    title: 'Give & Go + Fill (passe et va)',
+    durationMin: 12,
+    templateId: 'drill-give-and-go',
+    notes:
+      "Apprentissage du jeu sans ballon et du remplacement (fill).\n" +
+      "Passe à l'aile, feinte d'appel puis coupe tranchante vers le cercle, pendant que le côté faible comble le poste libéré.\n" +
+      "Clés : changement de rythme avant la coupe, cible main tendue vers le panier.",
+  },
 ];

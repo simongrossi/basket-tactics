@@ -12,6 +12,9 @@ import type {
 import { INBOUND_TEMPLATES } from './inboundTemplates';
 import { ANTI_ZONE_TEMPLATES } from './antiZoneTemplates';
 import { DRILL_SCENARIOS } from './drillScenarios';
+import { MODERN_SET_TEMPLATES } from './modernSetsTemplates';
+import { MOTION_TEMPLATES } from './motionTemplates';
+import { defaultDef } from './templateHelpers';
 
 export interface Template {
   id: string;
@@ -42,28 +45,7 @@ export interface Template {
 }
 
 
-/**
- * Position canonique de défenseurs alignés sur l'attaque pour les templates.
- * Le moteur recalculera les positions effectives selon les règles utilisateur.
- */
-function defaultDef(off: AttackerPositions): DefenderPositions {
-  const HOOP = { x: 300, y: 75 };
-  const dist = 40;
-  const ids: (keyof AttackerPositions)[] = ['O1', 'O2', 'O3', 'O4', 'O5'];
-  const def = {} as DefenderPositions;
-  ids.forEach((oId, i) => {
-    const dId = `D${i + 1}` as keyof DefenderPositions;
-    const att = off[oId];
-    const dx = HOOP.x - att.x;
-    const dy = HOOP.y - att.y;
-    const len = Math.hypot(dx, dy) || 1;
-    def[dId] = {
-      x: Math.round(att.x + (dx / len) * dist),
-      y: Math.round(att.y + (dy / len) * dist),
-    };
-  });
-  return def;
-}
+// Helper canonique `defaultDef` importé depuis `templateHelpers.ts`.
 
 // ============================================================
 // PNR CENTRAL
@@ -1232,7 +1214,7 @@ const PNR_WING: Template = {
 // `TEMPLATES` agrégé reste exporté pour backward compat (tests d'invariants,
 // playbookJumps, etc.).
 
-export const CLASSIC_TEMPLATES: Template[] = [
+export const CORE_SET_TEMPLATES: Template[] = [
   PNR_CENTRAL,
   HORNS_FLARE,
   PINDOWN_CORNER,
@@ -1243,6 +1225,56 @@ export const CLASSIC_TEMPLATES: Template[] = [
   IVERSON_CUT,
   STAGGER,
   PNR_WING,
+];
+
+export const HALF_COURT_SET_TEMPLATES: Template[] = [
+  ...CORE_SET_TEMPLATES,
+  ...MODERN_SET_TEMPLATES,
+];
+
+export interface TemplateCategoryGroup {
+  id: string;
+  label: string;
+  description: string;
+  templates: Template[];
+}
+
+export const TEMPLATE_CATEGORY_GROUPS: TemplateCategoryGroup[] = [
+  {
+    id: '__cat_sets__',
+    label: '🏀 Sets & PnR',
+    description: "Systèmes demi-terrain classiques et modernes (NBA / Euroleague : PnR, Horns, Pistol, Chicago, ATO).",
+    templates: HALF_COURT_SET_TEMPLATES,
+  },
+  {
+    id: '__cat_motion__',
+    label: '🔄 Motion & Continuité',
+    description: "Attaques en mouvement et continuité (Princeton, Flex, 5-Out, Triangle, Delay).",
+    templates: MOTION_TEMPLATES,
+  },
+  {
+    id: '__cat_antizone__',
+    label: '🎯 Anti-zone',
+    description: "Attaques de zone avec lectures multi-niveaux (2-3, 1-3-1, 3-2, Matchup) : active la zone au chargement.",
+    templates: ANTI_ZONE_TEMPLATES,
+  },
+  {
+    id: '__cat_inbounds__',
+    label: '📍 Remises en jeu',
+    description: "Remises en jeu ligne de fond (BLOB) et ligne de touche (SLOB), dont variantes anti-presse.",
+    templates: INBOUND_TEMPLATES,
+  },
+  {
+    id: '__cat_drills__',
+    label: '🏋️ Drills',
+    description: "Exercices d'entraînement animés (transition, tir, jeu sans ballon, défense collective).",
+    templates: DRILL_SCENARIOS,
+  },
+];
+
+export const CLASSIC_TEMPLATES: Template[] = [
+  ...HALF_COURT_SET_TEMPLATES,
+  ...MOTION_TEMPLATES,
   ...ANTI_ZONE_TEMPLATES,
   ...DRILL_SCENARIOS,
   ...INBOUND_TEMPLATES,
