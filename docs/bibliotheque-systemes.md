@@ -2,15 +2,18 @@
 
 Format des templates et procédure pour en ajouter.
 
-## Modèles fournis (55 au 2026-12-31)
+## Modèles fournis (91 systèmes officiels + 9 labo = 100 au 2026-12-31)
 
 | Fichier | Contenu |
 |---|---|
-| [`templates.ts`](../src/lib/data/templates.ts) | 10 sets historiques (`CORE_SET_TEMPLATES` : PNR central, Horns flare, Pindown coin, Spain PNR, UCLA, Floppy, Hammer, Iverson, Stagger, PNR aile) + regroupement par catégories (`TEMPLATE_CATEGORY_GROUPS`) + modèles du labo d'écrans (`LAB_TEMPLATES`, niveau Développement) |
-| [`modernSetsTemplates.ts`](../src/lib/data/modernSetsTemplates.ts) | 12 sets modernes NBA / Euroleague (Pistol 21, Chicago/Zoom, Horns twist, Horns chest, Ram PNR, Double drag, Step-up PNR, Ghost screen, Warriors Post split, Diamond, Loop, Elevator doors demi-terrain) |
-| [`motionTemplates.ts`](../src/lib/data/motionTemplates.ts) | 6 attaques en mouvement et continuité (Princeton Chin, Princeton Point, Flex, 5-Out Pass & Cut, Triangle, Delay) |
-| [`antiZoneTemplates.ts`](../src/lib/data/antiZoneTemplates.ts) | 6 attaques de zone avec lectures multi-niveaux (2-3 surcharge, 2-3 high post, 2-3 screen the zone, 1-3-1 short corner, 3-2 coins & baseline, Matchup écran & relais) |
-| [`inboundTemplates.ts`](../src/lib/data/inboundTemplates.ts) | 17 remises en jeu BLOB / SLOB |
+| [`templates.ts`](../src/lib/data/templates.ts) | 10 sets historiques (`CORE_SET_TEMPLATES` : PNR central, Horns flare, Pindown coin, Spain PNR, UCLA, Floppy, Hammer, Iverson, Stagger, PNR aile) + regroupement en 8 catégories (`TEMPLATE_CATEGORY_GROUPS`) + 9 modèles du labo d'écrans (`LAB_TEMPLATES`, niveau Développement) |
+| [`modernSetsTemplates.ts`](../src/lib/data/modernSetsTemplates.ts) | 12 sets modernes (Pistol 21, Chicago/Zoom, Horns twist, Horns chest, Ram PNR, Double drag, Step-up PNR, Ghost screen, Warriors Post split, Diamond, Loop, Elevator doors demi-terrain) |
+| [`euroleagueSetsTemplates.ts`](../src/lib/data/euroleagueSetsTemplates.ts) | 12 sets Euroleague & FIBA (Horns Rip STS, Horns Spain, Horns Elbow Split, Zipper PNR, STS classique, Thumb Down Pin-in, Wedge Roll, Side PNR + Shake, America double stagger, Flat PNR 1-4 Low, Spain Flare, Exit screen) |
+| [`nbaSetsTemplates.ts`](../src/lib/data/nbaSetsTemplates.ts) | 10 sets NBA modernes (21 Rip, Nuggets Two-Man Game DHO, Double DHO 5-Out Celtics, Inverted PNR, Spurs Motion Weak, Horns Out, Get Action, Wide Pin-down, Chin PNR, 77 Spread PNR côté vide) |
+| [`motionTemplates.ts`](../src/lib/data/motionTemplates.ts) | 8 attaques Motion & Continuité (Princeton Chin, Princeton Point, Flex, 5-Out Pass & Cut, 4-Out 1-In Pass & Screen Away, Triangle, Shuffle, Delay) |
+| [`atoSpecialTemplates.ts`](../src/lib/data/atoSpecialTemplates.ts) | 8 systèmes ATO, fin de match & Press Breakers (Double Rip Lob, Fake DHO Backdoor, Buzzer Hammer, Elevator + Leurre, Zipper Rip, Slip contre Switch All, Press Breaker Diamant, Press Breaker Flash milieu) |
+| [`antiZoneTemplates.ts`](../src/lib/data/antiZoneTemplates.ts) | 8 attaques de zone avec lectures multi-niveaux (2-3 surcharge, 2-3 high post, 2-3 screen the zone, 2-3 runner baseline, 1-3-1 short corner, 3-2 coins & baseline, 2-1-2 gap drive, Matchup écran & relais) |
+| [`inboundTemplates.ts`](../src/lib/data/inboundTemplates.ts) | 19 remises en jeu BLOB / SLOB (dont Box STS et Horns Quick PNR) |
 | [`drillScenarios.ts`](../src/lib/data/drillScenarios.ts) | 4 exercices animés (Philadelphia, Tresse à 3, Shell Drill 4c4, Give & Go + Fill) |
 
 ## Convention d'écriture des étapes (important)

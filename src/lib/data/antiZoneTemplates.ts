@@ -948,6 +948,254 @@ const ANTI_ZONE_MATCHUP_CUT: Template = {
 };
 
 // ============================================================
+// 7. ATTAQUE DE ZONE 2-3 — RUNNER BASELINE (SURCHARGE CONTINUE)
+// ============================================================
+//
+// Principe : un « runner » dédié (O3) court en continu d'un coin à
+// l'autre le long de la ligne de fond, derrière la ligne de 3 de la
+// 2-3, pour créer instantanément une surcharge 4c3 sur l'aile du
+// ballon à chaque renversement.
+// ------------------------------------------------------------
+
+const rnSetup: AttackerPositions = {
+  O1: { x: 300, y: 390 }, // meneur en tête
+  O2: { x: 480, y: 280 }, // aile droite
+  O3: { x: 95, y: 80 },   // runner ligne de fond (démarre côté gauche)
+  O4: { x: 120, y: 280 }, // aile gauche
+  O5: { x: 300, y: 225 }, // pivot au high post (nail)
+};
+
+const rnCross1: AttackerPositions = {
+  ...rnSetup,
+  O3: { x: 255, y: 55 },  // O3 glisse le long de la baseline derrière la zone
+};
+
+const rnCross2: AttackerPositions = {
+  ...rnCross1,
+  O3: { x: 430, y: 58 },  // O3 poursuit sa course vers le coin fort droit
+};
+
+const rnCorner: AttackerPositions = {
+  ...rnCross2,
+  O3: { x: 545, y: 85 },  // O3 arrive libre au coin droit (surcharge côté fort !)
+};
+
+const ANTI_ZONE_RUNNER_23: Template = {
+  id: 'az-runner-23',
+  name: 'Anti-zone 2-3 — Runner baseline',
+  tags: ['anti-zone', 'zone', 'baseline', 'shooter', 'lecture'],
+  description:
+    "Attaque « Baseline Runner » contre la zone 2-3 : le tireur O3 traverse la ligne de fond derrière " +
+    "le dos de la zone pour surgir au coin fort. Lectures : si le bas droit suit → passe au nail O5 ; " +
+    "si le coin est libre → tir à 3 points ouvert.",
+  defenseSystem: 'zone',
+  zoneType: 'zone-2-3',
+  defenseInitial: getZoneInitialPositions('zone-2-3'),
+  scriptedActions: [
+    {
+      kind: 'offensive',
+      id: 'az-rn-1',
+      type: 'pass',
+      params: { from: 'O1', to: 'O2' },
+      label: 'Passe à l’aile droite',
+    },
+    {
+      kind: 'offensive',
+      id: 'az-rn-2',
+      type: 'flash-cut',
+      params: { cutter: 'O3', targetZone: 'corner-right' },
+      label: 'Runner O3 traverse la baseline vers le coin fort',
+    },
+    {
+      kind: 'offensive',
+      id: 'az-rn-3',
+      type: 'pass',
+      params: { from: 'O2', to: 'O3' },
+      label: 'Passe coin O2 → O3',
+    },
+    {
+      kind: 'offensive',
+      id: 'az-rn-4',
+      type: 'shoot',
+      params: { shooter: 'O3' },
+      label: 'Tir 3pts coin',
+    },
+  ],
+  scenarioBranches: [
+    {
+      id: 'az-rn-b1',
+      label: 'Si le bas droit ferme le coin sur O3',
+      divergeAfterActionId: 'az-rn-2',
+      actions: [
+        {
+          kind: 'offensive',
+          id: 'az-rn-b1-1',
+          type: 'pass',
+          params: { from: 'O2', to: 'O5' },
+          label: 'Entrée au nail O2 → O5',
+        },
+        {
+          kind: 'offensive',
+          id: 'az-rn-b1-2',
+          type: 'shoot',
+          params: { shooter: 'O5' },
+          label: 'Tir mi-distance au poste haut',
+        },
+      ],
+    },
+  ],
+  steps: [
+    { label: 'Setup Runner baseline face à la 2-3', off: rnSetup, ballCarrier: 'O1', annotations: [] },
+    {
+      label: 'O1 → O2, O3 lance sa course baseline',
+      off: rnCross1,
+      ballCarrier: 'O2',
+      annotations: [
+        { type: 'pass', fromId: 'O1', toId: 'O2', from: rnSetup.O1, to: rnSetup.O2 } as Annotation,
+        { type: 'cut', fromId: 'O3', toId: null, from: rnSetup.O3, to: rnCross1.O3 } as Annotation,
+      ],
+    },
+    {
+      label: 'O3 passe dans le dos du pivot vers le côté fort',
+      off: rnCross2,
+      ballCarrier: 'O2',
+      annotations: [
+        { type: 'cut', fromId: 'O3', toId: null, from: rnCross1.O3, to: rnCross2.O3 } as Annotation,
+      ],
+    },
+    {
+      label: 'O3 surgit au coin droit, passe O2 → O3 à 3pts',
+      off: rnCorner,
+      ballCarrier: 'O3',
+      annotations: [
+        { type: 'cut', fromId: 'O3', toId: null, from: rnCross2.O3, to: rnCorner.O3 } as Annotation,
+        { type: 'pass', fromId: 'O2', toId: 'O3', from: rnCross2.O2, to: rnCorner.O3 } as Annotation,
+      ],
+    },
+  ],
+};
+
+// ============================================================
+// 8. ATTAQUE DE ZONE 2-1-2 — GAP DRIVE & HIGH-LOW
+// ============================================================
+//
+// Principe : la zone 2-1-2 laisse un intervalle central entre les
+// deux avants et un espace dans les coins. O1 pénètre le gap axial
+// pour fixer le défenseur central, puis sert le dunker spot O5 ou
+// ressort au coin libre O3.
+// ------------------------------------------------------------
+
+const g212Setup: AttackerPositions = {
+  O1: { x: 300, y: 405 }, // meneur face à l'intervalle des 2 avants
+  O2: { x: 115, y: 280 }, // aile gauche
+  O3: { x: 540, y: 115 }, // coin droit (cible du kick-out)
+  O4: { x: 480, y: 280 }, // aile droite
+  O5: { x: 230, y: 115 }, // dunker spot gauche
+};
+
+const g212Split: AttackerPositions = {
+  ...g212Setup,
+  O1: { x: 300, y: 295 }, // O1 attaque l'intervalle (gap) entre les 2 avants de la 2-1-2
+};
+
+const g212Collapse: AttackerPositions = {
+  ...g212Split,
+  O1: { x: 325, y: 210 }, // O1 fixe le défenseur central de la 2-1-2
+  O5: { x: 245, y: 95 },  // O5 se rend disponible au dunker spot
+};
+
+const g212Kick: AttackerPositions = {
+  ...g212Collapse,
+  O3: { x: 545, y: 105 }, // kick-out vers O3 grand ouvert au coin droit !
+};
+
+const ANTI_ZONE_GAP_212: Template = {
+  id: 'az-gap-212',
+  name: 'Anti-zone 2-1-2 — Gap Drive',
+  tags: ['anti-zone', 'zone', 'zone-2-1-2', 'drive', 'lecture'],
+  description:
+    "Attaque des intervalles (gaps) de la zone 2-1-2 : pénétration axiale d'O1 entre les deux avants " +
+    "pour attirer le cœur de la zone, puis passe au coin droit O3 ou au dunker spot O5.",
+  defenseSystem: 'zone',
+  zoneType: 'zone-2-1-2',
+  defenseInitial: getZoneInitialPositions('zone-2-1-2'),
+  scriptedActions: [
+    {
+      kind: 'offensive',
+      id: 'az-212-1',
+      type: 'drive',
+      params: { ballHandler: 'O1', side: 'axe' },
+      label: 'O1 attaque le gap entre les 2 avants',
+    },
+    {
+      kind: 'offensive',
+      id: 'az-212-2',
+      type: 'kick-out',
+      params: { from: 'O1', to: 'O3' },
+      label: 'Kick-out coin droit O1 → O3',
+    },
+    {
+      kind: 'offensive',
+      id: 'az-212-3',
+      type: 'shoot',
+      params: { shooter: 'O3' },
+      label: 'Tir 3 points coin',
+    },
+  ],
+  scenarioBranches: [
+    {
+      id: 'az-212-b1',
+      label: 'Si les 2 bas ferment les coins (peinture ouverte)',
+      divergeAfterActionId: 'az-212-1',
+      actions: [
+        {
+          kind: 'offensive',
+          id: 'az-212-b1-1',
+          type: 'pass',
+          params: { from: 'O1', to: 'O5' },
+          label: 'Passe dunker spot O1 → O5',
+        },
+        {
+          kind: 'offensive',
+          id: 'az-212-b1-2',
+          type: 'shoot',
+          params: { shooter: 'O5' },
+          label: 'Finition près du cercle',
+        },
+      ],
+    },
+  ],
+  steps: [
+    { label: 'Setup Gap Drive face à la 2-1-2', off: g212Setup, ballCarrier: 'O1', annotations: [] },
+    {
+      label: 'O1 attaque le gap axial entre les deux avants',
+      off: g212Split,
+      ballCarrier: 'O1',
+      annotations: [
+        { type: 'dribble', fromId: 'O1', toId: null, from: g212Setup.O1, to: g212Split.O1 } as Annotation,
+      ],
+    },
+    {
+      label: 'O1 fixe le cœur de la zone, O5 au dunker spot',
+      off: g212Collapse,
+      ballCarrier: 'O1',
+      annotations: [
+        { type: 'dribble', fromId: 'O1', toId: null, from: g212Split.O1, to: g212Collapse.O1 } as Annotation,
+        { type: 'cut', fromId: 'O5', toId: null, from: g212Split.O5, to: g212Collapse.O5 } as Annotation,
+      ],
+    },
+    {
+      label: 'Kick-out O1 → O3 grand ouvert dans le coin',
+      off: g212Kick,
+      ballCarrier: 'O3',
+      annotations: [
+        { type: 'pass', fromId: 'O1', toId: 'O3', from: g212Collapse.O1, to: g212Kick.O3 } as Annotation,
+      ],
+    },
+  ],
+};
+
+// ============================================================
 // EXPORT
 // ============================================================
 
@@ -958,4 +1206,6 @@ export const ANTI_ZONE_TEMPLATES: Template[] = [
   ANTI_ZONE_SCREEN_23,
   ANTI_ZONE_OVERLOAD_32,
   ANTI_ZONE_MATCHUP_CUT,
+  ANTI_ZONE_RUNNER_23,
+  ANTI_ZONE_GAP_212,
 ];

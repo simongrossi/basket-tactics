@@ -13,6 +13,9 @@ import { INBOUND_TEMPLATES } from './inboundTemplates';
 import { ANTI_ZONE_TEMPLATES } from './antiZoneTemplates';
 import { DRILL_SCENARIOS } from './drillScenarios';
 import { MODERN_SET_TEMPLATES } from './modernSetsTemplates';
+import { EUROLEAGUE_SET_TEMPLATES } from './euroleagueSetsTemplates';
+import { NBA_SET_TEMPLATES } from './nbaSetsTemplates';
+import { ATO_SPECIAL_TEMPLATES } from './atoSpecialTemplates';
 import { MOTION_TEMPLATES } from './motionTemplates';
 import { defaultDef } from './templateHelpers';
 
@@ -1242,26 +1245,44 @@ export interface TemplateCategoryGroup {
 export const TEMPLATE_CATEGORY_GROUPS: TemplateCategoryGroup[] = [
   {
     id: '__cat_sets__',
-    label: '🏀 Sets & PnR',
-    description: "Systèmes demi-terrain classiques et modernes (NBA / Euroleague : PnR, Horns, Pistol, Chicago, ATO).",
+    label: '🏀 Sets classiques & PnR',
+    description: "Grands classiques demi-terrain (PNR, Horns, Spain, UCLA, Pistol, Chicago, Ram, Double drag, Elevator).",
     templates: HALF_COURT_SET_TEMPLATES,
+  },
+  {
+    id: '__cat_euroleague__',
+    label: '🇪🇺 Euroleague & FIBA',
+    description: "Systèmes officiels Euroleague / FIBA (Horns Rip, Horns Spain, Zipper PnR, STS, Wedge, America, Flat PnR, Exit screen).",
+    templates: EUROLEAGUE_SET_TEMPLATES,
+  },
+  {
+    id: '__cat_nba__',
+    label: '🇺🇸 NBA Moderne',
+    description: "Actions signature NBA (21 Rip, Nuggets Two-Man DHO, Double DHO Celtics, Inverted PnR, Spurs Weak, 77 Spread).",
+    templates: NBA_SET_TEMPLATES,
   },
   {
     id: '__cat_motion__',
     label: '🔄 Motion & Continuité',
-    description: "Attaques en mouvement et continuité (Princeton, Flex, 5-Out, Triangle, Delay).",
+    description: "Attaques en mouvement et continuité (Princeton Chin/Point, Flex, 5-Out, 4-Out 1-In, Triangle, Shuffle, Delay).",
     templates: MOTION_TEMPLATES,
+  },
+  {
+    id: '__cat_ato__',
+    label: '⏱️ ATO & Fin de match',
+    description: "Systèmes après temps-mort (lob, backdoor, buzzer 3pts, slip anti-switch) et sorties de presse (Press Breakers).",
+    templates: ATO_SPECIAL_TEMPLATES,
   },
   {
     id: '__cat_antizone__',
     label: '🎯 Anti-zone',
-    description: "Attaques de zone avec lectures multi-niveaux (2-3, 1-3-1, 3-2, Matchup) : active la zone au chargement.",
+    description: "Attaques de zone avec lectures multi-niveaux (2-3, 1-3-1, 3-2, 2-1-2, Matchup) : active la zone au chargement.",
     templates: ANTI_ZONE_TEMPLATES,
   },
   {
     id: '__cat_inbounds__',
     label: '📍 Remises en jeu',
-    description: "Remises en jeu ligne de fond (BLOB) et ligne de touche (SLOB), dont variantes anti-presse.",
+    description: "Remises en jeu ligne de fond (BLOB) et ligne de touche (SLOB), dont variantes anti-presse et Horns.",
     templates: INBOUND_TEMPLATES,
   },
   {
@@ -1274,7 +1295,10 @@ export const TEMPLATE_CATEGORY_GROUPS: TemplateCategoryGroup[] = [
 
 export const CLASSIC_TEMPLATES: Template[] = [
   ...HALF_COURT_SET_TEMPLATES,
+  ...EUROLEAGUE_SET_TEMPLATES,
+  ...NBA_SET_TEMPLATES,
   ...MOTION_TEMPLATES,
+  ...ATO_SPECIAL_TEMPLATES,
   ...ANTI_ZONE_TEMPLATES,
   ...DRILL_SCENARIOS,
   ...INBOUND_TEMPLATES,

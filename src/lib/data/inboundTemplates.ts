@@ -1054,6 +1054,164 @@ const SLOB_HAMMER_VS_PRESS: Template = {
 };
 
 // ============================================================
+// 18. BLOB · SCREEN THE SCREENER (BOX LOB / 3PTS)
+// ============================================================
+const blobStsSetup: AttackerPositions = {
+  O1: { x: 300, y: 8 },   // passeur hors ligne de fond
+  O2: { x: 230, y: 105 }, // bloc bas gauche (poseur du down screen)
+  O3: { x: 370, y: 105 }, // bloc bas droit (cible cross screen)
+  O4: { x: 235, y: 185 }, // coude gauche (poseur du cross screen puis cible STS)
+  O5: { x: 365, y: 185 }, // coude droit
+};
+
+const blobStsCross: AttackerPositions = {
+  ...blobStsSetup,
+  O4: { x: 315, y: 125 }, // O4 descend poser le cross screen pour O3
+  O2: { x: 235, y: 175 }, // O2 lève préparer le down screen (STS)
+};
+
+const blobStsPop: AttackerPositions = {
+  ...blobStsCross,
+  O3: { x: 215, y: 95 },  // O3 passe au bloc gauche (option layup direct)
+  O4: { x: 265, y: 270 }, // O4 remonte libre à 3pts grâce au STS d'O2
+  O5: { x: 465, y: 195 }, // O5 s'écarte à droite (spacing)
+};
+
+const blobStsPass: AttackerPositions = {
+  ...blobStsPop,
+  O4: { x: 275, y: 280 }, // O1 sert O4 ouvert en tête de raquette
+};
+
+const BLOB_STS_LOB: Template = {
+  id: 'blob-sts-lob',
+  name: 'BLOB · Box STS (cross + pop)',
+  tags: ['touche', 'blob', 'sts', 'box'],
+  description:
+    "Remise ligne de fond en Box : O4 descend poser un cross screen pour O3 (menace layup), puis " +
+    "profite du down screen d'O2 (screen-the-screener) pour ressortir seul en tête de raquette.",
+  defenseInitial: defaultDef(blobStsSetup),
+  steps: [
+    {
+      label: 'Setup Box STS',
+      off: blobStsSetup,
+      ballCarrier: 'O1',
+      annotations: [],
+      context: 'inbound-baseline',
+      manualOverride: true,
+    },
+    {
+      label: 'O4 descend poser le cross screen pour O3',
+      off: blobStsCross,
+      ballCarrier: 'O1',
+      annotations: [
+        { type: 'cut', fromId: 'O4', toId: null, from: blobStsSetup.O4, to: blobStsCross.O4 } as Annotation,
+        { type: 'screen', fromId: 'O4', toId: 'O3', from: blobStsCross.O4, to: blobStsCross.O4 } as Annotation,
+        { type: 'cut', fromId: 'O2', toId: null, from: blobStsSetup.O2, to: blobStsCross.O2 } as Annotation,
+      ],
+    },
+    {
+      label: 'O3 coupe au cercle, O4 ressort sur le STS d’O2',
+      off: blobStsPop,
+      ballCarrier: 'O1',
+      annotations: [
+        { type: 'cut', fromId: 'O3', toId: null, from: blobStsCross.O3, to: blobStsPop.O3 } as Annotation,
+        { type: 'screen', fromId: 'O2', toId: 'O4', from: blobStsCross.O2, to: blobStsCross.O2 } as Annotation,
+        { type: 'cut', fromId: 'O4', toId: null, from: blobStsCross.O4, to: blobStsPop.O4 } as Annotation,
+        { type: 'cut', fromId: 'O5', toId: null, from: blobStsCross.O5, to: blobStsPop.O5 } as Annotation,
+      ],
+    },
+    {
+      label: 'Remise en jeu O1 → O4 ouvert',
+      off: blobStsPass,
+      ballCarrier: 'O4',
+      annotations: [
+        { type: 'pass', fromId: 'O1', toId: 'O4', from: blobStsPop.O1, to: blobStsPass.O4 } as Annotation,
+      ],
+    },
+  ],
+};
+
+// ============================================================
+// 19. SLOB · HORNS QUICK PNR
+// ============================================================
+const slobHornsSetup: AttackerPositions = {
+  O1: { x: 585, y: 245 }, // passeur ligne de touche droite
+  O2: { x: 380, y: 365 }, // meneur / receveur en tête droite
+  O3: { x: 85, y: 125 },  // coin faible gauche
+  O4: { x: 240, y: 235 }, // coude gauche (Horns)
+  O5: { x: 385, y: 235 }, // coude droit (Horns — futur poseur PnR)
+};
+
+const slobHornsIn: AttackerPositions = {
+  ...slobHornsSetup,
+  O2: { x: 375, y: 350 }, // O2 reçoit la remise en jeu de O1
+  O1: { x: 530, y: 125 }, // O1 rentre en jeu au coin droit (spacing Horns)
+  O5: { x: 360, y: 295 }, // O5 monte immédiatement poser le ball screen sur O2
+};
+
+const slobHornsDrive: AttackerPositions = {
+  ...slobHornsIn,
+  O2: { x: 275, y: 285 }, // O2 attaque vers l'axe sur l'écran d'O5
+  O4: { x: 145, y: 285 }, // O4 s'écarte à l'aile gauche
+};
+
+const slobHornsRoll: AttackerPositions = {
+  ...slobHornsDrive,
+  O2: { x: 235, y: 205 }, // O2 pénètre dans l'intervalle
+  O5: { x: 335, y: 145 }, // O5 plonge vers le cercle
+};
+
+const SLOB_HORNS_PNR: Template = {
+  id: 'slob-horns-pnr',
+  name: 'SLOB · Horns Quick PNR',
+  tags: ['touche', 'slob', 'horns', 'pnr'],
+  description:
+    "Remise en jeu ligne de touche en Horns : O1 sert O2 en tête puis file au coin droit, tandis " +
+    "qu'O5 enchaîne sans temps mort sur un pick-and-roll axial vers la main gauche.",
+  defenseInitial: defaultDef(slobHornsSetup),
+  steps: [
+    {
+      label: 'Setup SLOB Horns',
+      off: slobHornsSetup,
+      ballCarrier: 'O1',
+      annotations: [],
+      context: 'inbound-sideline-low',
+      manualOverride: true,
+    },
+    {
+      label: 'Remise O1 → O2, O1 file au coin, O5 monte au PnR',
+      off: slobHornsIn,
+      ballCarrier: 'O2',
+      forcedScreener: 'O5',
+      annotations: [
+        { type: 'pass', fromId: 'O1', toId: 'O2', from: slobHornsSetup.O1, to: slobHornsIn.O2 } as Annotation,
+        { type: 'cut', fromId: 'O1', toId: null, from: slobHornsSetup.O1, to: slobHornsIn.O1 } as Annotation,
+        { type: 'cut', fromId: 'O5', toId: null, from: slobHornsSetup.O5, to: slobHornsIn.O5 } as Annotation,
+        { type: 'screen', fromId: 'O5', toId: 'O2', from: slobHornsIn.O5, to: slobHornsIn.O5 } as Annotation,
+      ],
+    },
+    {
+      label: 'O2 attaque vers l’axe, O4 espace à gauche',
+      off: slobHornsDrive,
+      ballCarrier: 'O2',
+      annotations: [
+        { type: 'dribble', fromId: 'O2', toId: null, from: slobHornsIn.O2, to: slobHornsDrive.O2 } as Annotation,
+        { type: 'cut', fromId: 'O4', toId: null, from: slobHornsIn.O4, to: slobHornsDrive.O4 } as Annotation,
+      ],
+    },
+    {
+      label: 'O2 pénètre, O5 plonge au cercle',
+      off: slobHornsRoll,
+      ballCarrier: 'O2',
+      annotations: [
+        { type: 'dribble', fromId: 'O2', toId: null, from: slobHornsDrive.O2, to: slobHornsRoll.O2 } as Annotation,
+        { type: 'cut', fromId: 'O5', toId: null, from: slobHornsDrive.O5, to: slobHornsRoll.O5 } as Annotation,
+      ],
+    },
+  ],
+};
+
+// ============================================================
 // Liste exportée — agrégée dans CLASSIC_TEMPLATES de templates.ts
 // ============================================================
 
@@ -1064,10 +1222,12 @@ export const INBOUND_TEMPLATES: Template[] = [
   BLOB_ZIPPER,
   BLOB_ELEVATOR,
   BLOB_HAWK,
+  BLOB_STS_LOB,
   SLOB_STAGGER,
   SLOB_HAMMER,
   SLOB_IVERSON,
   SLOB_FLOPPY,
+  SLOB_HORNS_PNR,
   SLOB_HIGH_OUTLET,
   SLOB_HIGH_DRAG,
   SLOB_HIGH_QUICK,

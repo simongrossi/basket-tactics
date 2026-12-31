@@ -38,7 +38,7 @@ describe('courses des attaquants (profil réaliste)', () => {
         }
       });
     }
-  });
+  }, 30_000);
 
   it('sépare une étape importée trop serrée sans bouger le poseur', () => {
     const state = makeInitialState();

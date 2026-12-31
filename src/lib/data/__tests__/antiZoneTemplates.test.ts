@@ -19,8 +19,8 @@ import { PLAYER_MIN_CLEARANCE_PX } from '@/lib/data/court';
 import type { AttackerId } from '@/lib/types';
 
 describe('anti-zone — intégrité structurelle', () => {
-  it('6 templates anti-zone exportés et présents dans TEMPLATES', () => {
-    expect(ANTI_ZONE_TEMPLATES).toHaveLength(6);
+  it('8 templates anti-zone exportés et présents dans TEMPLATES', () => {
+    expect(ANTI_ZONE_TEMPLATES).toHaveLength(8);
     ANTI_ZONE_TEMPLATES.forEach((t) => {
       expect(TEMPLATES.find((x) => x.id === t.id)).toBeDefined();
     });

@@ -493,6 +493,146 @@ const DELAY_ACTION: Template = {
 };
 
 // ============================================================
+// 7. 4-OUT 1-IN MOTION (PASS & SCREEN AWAY)
+// ============================================================
+const m4Setup: AttackerPositions = {
+  O1: { x: 245, y: 390 }, // meneur slot gauche
+  O2: { x: 475, y: 290 }, // aile droite
+  O3: { x: 115, y: 290 }, // aile gauche
+  O4: { x: 415, y: 375 }, // slot droit (ou périmètre)
+  O5: { x: 235, y: 145 }, // intérieur unique au poste bas gauche
+};
+
+const m4Pass: AttackerPositions = {
+  ...m4Setup,
+  O1: { x: 175, y: 325 }, // O1 passe à O4 puis va poser un écran côté faible (screen away)
+  O5: { x: 370, y: 145 }, // O5 traverse sceller côté ballon
+};
+
+const m4ScreenAway: AttackerPositions = {
+  ...m4Pass,
+  O3: { x: 240, y: 385 }, // O3 ressort en tête sur l'écran côté faible d'O1
+  O1: { x: 105, y: 255 }, // O1 ouvre à l'aile gauche après son écran
+};
+
+const m4Swing: AttackerPositions = {
+  ...m4ScreenAway,
+  O3: { x: 250, y: 390 }, // O4 renverse à O3 (ou entre sur O5 au poste bas)
+};
+
+const FOUR_OUT_MOTION: Template = {
+  id: 'four-out-motion',
+  name: '4-Out 1-In (Pass & Screen Away)',
+  tags: ['motion', 'continuity', '4-out', 'off-ball', 'post'],
+  description:
+    "Fondamental du jeu collectif en 4-Out 1-In : après la passe, le passeur pose systématiquement " +
+    "un écran côté opposé (screen away) pendant que l'intérieur O5 traverse sceller côté ballon.",
+  defenseInitial: defaultDef(m4Setup),
+  steps: [
+    { label: 'Setup 4-Out 1-In', off: m4Setup, ballCarrier: 'O1', annotations: [] },
+    {
+      label: 'O1 → O4, screen away côté faible, O5 traverse',
+      off: m4Pass,
+      ballCarrier: 'O4',
+      annotations: [
+        { type: 'pass', fromId: 'O1', toId: 'O4', from: m4Setup.O1, to: m4Setup.O4 } as Annotation,
+        { type: 'cut', fromId: 'O1', toId: null, from: m4Setup.O1, to: m4Pass.O1 } as Annotation,
+        { type: 'screen', fromId: 'O1', toId: null, from: m4Pass.O1, to: { x: m4Pass.O1.x, y: m4Pass.O1.y + 18 } } as Annotation,
+        { type: 'cut', fromId: 'O5', toId: null, from: m4Setup.O5, to: m4Pass.O5 } as Annotation,
+      ],
+    },
+    {
+      label: 'O3 remonte sur le screen away, O1 ouvre à gauche',
+      off: m4ScreenAway,
+      ballCarrier: 'O4',
+      annotations: [
+        { type: 'cut', fromId: 'O3', toId: null, from: m4Pass.O3, to: m4ScreenAway.O3 } as Annotation,
+        { type: 'cut', fromId: 'O1', toId: null, from: m4Pass.O1, to: m4ScreenAway.O1 } as Annotation,
+      ],
+    },
+    {
+      label: 'Renversement O4 → O3 (relance de continuité)',
+      off: m4Swing,
+      ballCarrier: 'O3',
+      annotations: [
+        { type: 'pass', fromId: 'O4', toId: 'O3', from: m4ScreenAway.O4, to: m4Swing.O3 } as Annotation,
+      ],
+    },
+  ],
+};
+
+// ============================================================
+// 8. SHUFFLE OFFENSE (COUPE DIAGONALE HISTORIQUE)
+// ============================================================
+const shfSetup: AttackerPositions = {
+  O1: { x: 255, y: 390 }, // meneur (futur coupeur shuffle)
+  O2: { x: 480, y: 295 }, // aile droite (passeur sur la coupe)
+  O3: { x: 105, y: 280 }, // aile gauche (remplacement haut)
+  O4: { x: 375, y: 225 }, // poste haut droit (poseur du shuffle screen)
+  O5: { x: 220, y: 155 }, // poste bas gauche
+};
+
+const shfPass: AttackerPositions = {
+  ...shfSetup,
+  O1: { x: 335, y: 295 }, // O1 passe à l'aile puis amorce la coupe diagonale sur O4
+  O4: { x: 355, y: 240 }, // O4 oriente le shuffle screen dos au cercle
+};
+
+const shfCut: AttackerPositions = {
+  ...shfPass,
+  O1: { x: 370, y: 135 }, // O1 coupe en diagonale au cercle sur le shuffle screen d'O4 !
+  O3: { x: 255, y: 385 }, // O3 remonte combler le poste de meneur
+};
+
+const shfFeed: AttackerPositions = {
+  ...shfCut,
+  O1: { x: 345, y: 115 }, // passe intérieure O2 → O1 pour layup (ou ressortie O3)
+  O4: { x: 235, y: 265 }, // O4 ressort côté opposé en continuité
+};
+
+const SHUFFLE_OFFENSE: Template = {
+  id: 'shuffle-offense',
+  name: 'Shuffle offense (coupe diagonale)',
+  tags: ['motion', 'continuity', 'shuffle', 'cut', 'off-ball'],
+  description:
+    "Continuité historique (Shuffle Offense) : passe à l'aile droite, coupe diagonale tranchante " +
+    "d'O1 vers le cercle en utilisant le back screen d'O4 au coude, avec remplacement d'O3 en tête.",
+  defenseInitial: defaultDef(shfSetup),
+  steps: [
+    { label: 'Setup Shuffle Offense', off: shfSetup, ballCarrier: 'O1', annotations: [] },
+    {
+      label: 'O1 → O2, O4 place le shuffle screen au coude',
+      off: shfPass,
+      ballCarrier: 'O2',
+      annotations: [
+        { type: 'pass', fromId: 'O1', toId: 'O2', from: shfSetup.O1, to: shfSetup.O2 } as Annotation,
+        { type: 'cut', fromId: 'O1', toId: null, from: shfSetup.O1, to: shfPass.O1 } as Annotation,
+        { type: 'screen', fromId: 'O4', toId: null, from: shfPass.O4, to: { x: shfPass.O4.x, y: shfPass.O4.y - 18 } } as Annotation,
+      ],
+    },
+    {
+      label: 'Coupe diagonale d’O1 vers le cercle, O3 comble',
+      off: shfCut,
+      ballCarrier: 'O2',
+      annotations: [
+        { type: 'cut', fromId: 'O1', toId: null, from: shfPass.O1, to: shfCut.O1 } as Annotation,
+        { type: 'cut', fromId: 'O3', toId: null, from: shfPass.O3, to: shfCut.O3 } as Annotation,
+      ],
+    },
+    {
+      label: 'Passe intérieure O2 → O1 au cercle',
+      off: shfFeed,
+      ballCarrier: 'O1',
+      annotations: [
+        { type: 'cut', fromId: 'O1', toId: null, from: shfCut.O1, to: shfFeed.O1 } as Annotation,
+        { type: 'pass', fromId: 'O2', toId: 'O1', from: shfCut.O2, to: shfFeed.O1 } as Annotation,
+        { type: 'cut', fromId: 'O4', toId: null, from: shfCut.O4, to: shfFeed.O4 } as Annotation,
+      ],
+    },
+  ],
+};
+
+// ============================================================
 // EXPORT
 // ============================================================
 
@@ -503,4 +643,6 @@ export const MOTION_TEMPLATES: Template[] = [
   FIVE_OUT_MOTION,
   TRIANGLE_OFFENSE,
   DELAY_ACTION,
+  FOUR_OUT_MOTION,
+  SHUFFLE_OFFENSE,
 ];

@@ -6,6 +6,9 @@ import {
   TEMPLATES,
 } from '../templates';
 import { MODERN_SET_TEMPLATES } from '../modernSetsTemplates';
+import { EUROLEAGUE_SET_TEMPLATES } from '../euroleagueSetsTemplates';
+import { NBA_SET_TEMPLATES } from '../nbaSetsTemplates';
+import { ATO_SPECIAL_TEMPLATES } from '../atoSpecialTemplates';
 import { MOTION_TEMPLATES } from '../motionTemplates';
 import { DRILL_SCENARIOS } from '../drillScenarios';
 import { COURT, PLAYER_MIN_CLEARANCE_PX, PX_PER_M } from '../court';
@@ -28,11 +31,22 @@ describe('Catalogue étendu de systèmes connus — intégrité', () => {
     expect(LAB_TEMPLATES.every((lab) => !groupedIds.includes(lab.id))).toBe(true);
   });
 
-  it('les nouveaux packs (modernes, motion, drills) ont des tags, descriptions et positions dans le terrain', () => {
-    const added = [...MODERN_SET_TEMPLATES, ...MOTION_TEMPLATES, ...DRILL_SCENARIOS];
+  it('les nouveaux packs (modernes, Euroleague, NBA, ATO, motion, drills) ont des tags, descriptions et positions dans le terrain', () => {
+    const added = [
+      ...MODERN_SET_TEMPLATES,
+      ...EUROLEAGUE_SET_TEMPLATES,
+      ...NBA_SET_TEMPLATES,
+      ...ATO_SPECIAL_TEMPLATES,
+      ...MOTION_TEMPLATES,
+      ...DRILL_SCENARIOS,
+    ];
     expect(MODERN_SET_TEMPLATES).toHaveLength(12);
-    expect(MOTION_TEMPLATES).toHaveLength(6);
+    expect(EUROLEAGUE_SET_TEMPLATES).toHaveLength(12);
+    expect(NBA_SET_TEMPLATES).toHaveLength(10);
+    expect(ATO_SPECIAL_TEMPLATES).toHaveLength(8);
+    expect(MOTION_TEMPLATES).toHaveLength(8);
     expect(DRILL_SCENARIOS).toHaveLength(4);
+    expect(CLASSIC_TEMPLATES).toHaveLength(91);
 
     for (const tpl of added) {
       expect(tpl.name.trim().length, tpl.id).toBeGreaterThan(2);
